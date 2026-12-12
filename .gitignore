@@ -1,0 +1,35 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Runtime work dirs & outputs
+work/
+apps/api/work/
+graphify-out/
+**/graphify-out/
+*.log
+
+# Python
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Next.js
+node_modules/
+**/node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/dist/
+*.tsbuildinfo
+
+# Spike temp outputs
+spikes/out.wav
+spikes/sample.wav
+spikes/sample_repo/graphify-out/

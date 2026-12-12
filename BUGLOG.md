@@ -1,0 +1,63 @@
+# Bug Log
+
+Every entry here must result in a permanent case added to `tests/golden/`
+before it's marked resolved. A patched bug without a regression case is not
+resolved — it's just hidden until the next rewrite.
+
+---
+
+## 2026-12-12 — AWS Bedrock missing botocore[crt] for login_session auth
+- **Symptom:** `LlmGateway.check_aws_session_sync()` returned `False` and Bedrock calls failed silently in WSL even though `aws sts get-caller-identity` succeeded.
+- **Root cause:** `apps/api/pyproject.toml` specified `boto3>=1.35.0` without `botocore[crt]`, causing `MissingDependencyException` for `login_session` credentials, which `check_aws_session_sync()` swallowed; `/api/health` also ran synchronous STS checks on the async event loop.
+- **Stage/module:** `apps/api/pyproject.toml`, `apps/api/app/llm.py` (`check_aws_session_sync`, `check_aws_session`), `apps/api/app/main.py` (`health`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case2_pyproject_crt_and_health_session_recovery`, `test_golden_edge_login_credential_error_and_session_ttl_recheck`
+- **Status:** verified
+
+## 2026-12-12 — AWS Bedrock Converse rejects temperature on Kimi K3/K3.1 and truncates thinking models
+- **Symptom:** Calling Bedrock with `us.moonshotai.kimi-k3.1` failed with `ValidationException` (`temperature` unsupported); calling `moonshot.kimi-k2-thinking` with `maxTokens=180` or `us.moonshotai.kimi-k3.1` with `maxTokens=420` returned empty or truncated JSON; any single error permanently set `_aws_session_checked = False`; single-line fenced JSON and Prune `JSONDecodeError` / empty `choices` failed without fallback.
+- **Root cause:** `LlmGateway._call_bedrock_sync` hardcoded `"temperature": 0.0`, used low `maxTokens` shared with `reasoningContent`, lacked a repair retry, and `_call_bedrock` poisoned `_aws_session_checked = False` on every exception type.
+- **Stage/module:** `apps/api/app/llm.py` (`extract_json_dict`, `_call_prune`, `_call_evon`, `_call_bedrock_sync`, `_call_bedrock`, `bedrock_escalation_opinion`), `apps/api/app/extract.py`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case1_kimi_k3_1_omits_temperature_and_bumps_reasoning_tokens`, `test_golden_case1_temperature_validation_retry_and_no_session_poisoning`, `test_golden_edge_empty_choices_in_prune_and_evon_fall_back_to_bedrock`, `test_golden_edge_extract_json_dict_handles_thinking_and_fences`, `test_golden_edge_prune_json_decode_error_falls_back_to_bedrock`
+- **Status:** verified
+
+## 2026-12-12 — Hindi symptom sanitization inserts blocked word "ek dawa"
+- **Symptom:** Sanitizing a pesticide name from a Hindi symptom caused `check_outgoing_text` to block the entire subsequent read-back as `BLOCK_PESTICIDE_TERM`.
+- **Root cause:** `sanitize_symptom(..., lang="hi-IN")` replaced pesticides with `"ek dawa"`, while `"dawa"` is in `guardrail_blocklist.json["pesticides"]`; `sanitize_symptom` also skipped `treatment_phrases`, and `is_treatment_request` missed specific chemical queries.
+- **Stage/module:** `apps/api/app/guardrail.py` (`sanitize_symptom`, `is_treatment_request`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case3_sanitize_symptom_and_readback_pass_outgoing_guardrail`, `test_golden_edge_specific_pesticide_treatment_request`
+- **Status:** verified
+
+## 2026-12-12 — Short confirm-prefixed answers swallow field extraction and log incomplete reports
+- **Symptom:** Inputs like `"Haan, dhan hai"`, `"Haan, 2 acre"`, or `"Haan poore khet mein"` returned `intent="confirm"` and immediately logged incomplete reports when `state=="COLLECTING"`.
+- **Root cause:** `detect_simple_intent` classified any `<= 4`-word non-negated utterance containing a word from `_CONFIRM_WORDS` as `"confirm"`, and `dialog.py` allowed `"confirm"` in `COLLECTING` state.
+- **Stage/module:** `apps/api/app/extract.py` (`detect_simple_intent`), `apps/api/app/dialog.py` (`process_turn`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case4_detect_simple_intent_confirm_boundaries`, `test_golden_case4_collecting_confirm_prefixed_answers_extract_fields`
+- **Status:** verified
+
+## 2026-12-12 — Explicit outbreak denial in Turn 2 fails to clear rule-based escalation
+- **Symptom:** After a multi-clause Turn 1 with whole-plot yellowing (`escalate=True`), Turn 2 `"Nahi, poore khet mein nahi, sirf ek kone mein kuch patte peele hain."` left `escalate=True` (`decidedBy=['rules', 'guard']`).
+- **Root cause:** `normalize_digits_and_numbers` converted `"ek"` before `"kone"` into `"1"`; `extract_area` matched negated `"poore khet"` inside `"poore khet mein nahi"`; `evaluate_rules` re-matched earlier Turn 1 text outside the +/-6-token window; and `denies_outbreak=True` in `build_escalation_decision` only suppressed LLM/Bedrock opinions.
+- **Stage/module:** `apps/api/app/normalize.py`, `apps/api/app/extract.py`, `apps/api/app/escalation.py`, `apps/api/app/dialog.py`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case5_explicit_outbreak_denial_clears_escalation`, `test_golden_case5_edge_locust_swarm_stays_escalated_on_narrow_scope`, `test_golden_case5_edge_narrow_corner_without_explicit_nahi_clears_e1`
+- **Status:** verified
+
+## 2026-12-12 — Treatment request on Turn 1 drops extracted fields and desyncs sess.state
+- **Symptom:** `"Mere dhan ke poore khet mein patte peele pad gaye, kaunsi dawa daalein?"` returned `SessionView.state="ESCALATED"` while leaving `crop`/`symptom`/`area_affected` missing and `sess.state="IDLE"`.
+- **Root cause:** `dialog.process_turn` deflected early before `apply_patch` and returned `"ESCALATED"` in the view without updating `sess.state`.
+- **Stage/module:** `apps/api/app/dialog.py` (`process_turn`), `apps/api/app/extract.py` (`extract_turn_patch`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case6_turn1_treatment_question_extracts_and_syncs_state`
+- **Status:** verified
+
+## 2026-12-12 — Normalizer breaks half-field scope phrases, decimal symptoms, and sowing-date/duration order
+- **Symptom:** `"Aadha khet"` / `"आधा खेत"` / `"Half the field"` / `"Half of the field"` / `"आधे खेत"` failed `extract_area` and `E11`; `"twenty five"` became `"20 5"`; `"2.5 acre mein patte peele"` became `"5 acre mein patte peele"` in symptom extraction; `"do mahine pehle boya tha"` returned `(None, None)`; `"boya tha 2 mahine pehle, patte peele 3 hafte se"` picked `"2 mahine"` as `since_when`; `"31 February"` / `"31st February"` produced invalid ISO dates; `"60% khet"` left `share_of_plot=None`; correction mode filter kept unchanged LLM fields.
+- **Root cause:** Number word replacement ran before multi-word scope matching; symptom clause splitter split on `.` inside decimals; `extract_sowing_date` `m2` required `boya` before duration and `except ValueError` built invalid ISO dates; `_coerce_llm_value` bypassed date validation.
+- **Stage/module:** `apps/api/app/normalize.py`, `apps/api/app/extract.py`, `apps/api/app/escalation_rules.json`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case7_half_field_phrases_extract_fraction_and_e11`, `test_golden_case7_sixty_percent_khet_vs_aadha_acre`, `test_golden_case8_normalizer_decimals_dates_and_duration_order`, `test_golden_edge_correction_mode_ignores_unchanged_llm_fields`, `test_golden_edge_invalid_llm_sowing_date_rejected`
+- **Status:** verified
+
+## 2026-12-12 — WebSocket proxy mid-turn disconnect and frontend New Report session reuse
+- **Symptom:** Mid-turn Gnani WS close crashed `handle_stt_websocket` without REST fallback (and partial-then-disconnected WS skipped REST fallback); clicking `New Report` in the PWA kept the old WebSocket connected to the previous `sessionId`; releasing PTT before `getUserMedia` resolved leaked an active mic stream; initial WS `state` frame duplicated the greeting bubble in chat UI.
+- **Root cause:** `stt_proxy.py` did not catch `ConnectionClosed` to run `transcribe_clip_rest` or resolve `detected_lang`; `apps/web/app.js` `connectSttSocket` skipped reconnecting when `ws.readyState === OPEN`, lacked `recordingSeq` / `socket !== ws` / `suppressInitialGreeting` guards.
+- **Stage/module:** `apps/api/app/stt_proxy.py`, `apps/web/app.js`, `apps/web/sw.js`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case9_ws_midturn_connection_closed_runs_rest_fallback`, `test_golden_case9_edge_ws_partial_then_connection_closed_runs_rest_fallback`, `test_golden_case10_frontend_reconnect_pointer_guard_and_sw_cache`, `test_golden_case10_chat_ui_contract_csp_and_xss_safety`
+- **Status:** verified

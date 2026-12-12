@@ -1,0 +1,38 @@
+{
+  "id": "turn-demo-narrate-001",
+  "role": "assistant",
+  "lang": "en-IN",
+  "intent": "walkthrough",
+  "findingId": "549b4e159664",
+  "fallbackUsed": "cached",
+  "segments": [
+    {
+      "text": "SQL injection sits inside login_and_charge in api/auth.py, where user email is formatted straight into sqlite execute.",
+      "nodeIds": ["api_auth_login_and_charge"],
+      "edgeIds": []
+    },
+    {
+      "text": "Callers flow upward from create_order in orders.py straight to checkout_endpoint in main.py.",
+      "nodeIds": ["api_orders_create_order", "api_main_checkout_endpoint"],
+      "edgeIds": []
+    },
+    {
+      "text": "Switching execute to parameterized bindings closes the injection without breaking downstream order creation.",
+      "nodeIds": ["api_auth_login_and_charge", "api_orders_create_order"],
+      "edgeIds": []
+    }
+  ],
+  "prune": {
+    "feature": "narrate",
+    "cacheHit": true,
+    "cacheType": "replay",
+    "originalModel": "replay",
+    "routedModel": "replay",
+    "routeApplied": false,
+    "tokensSaved": 0,
+    "costWithPruneUsd": 0.0,
+    "costWithoutPruneUsd": 0.0,
+    "at": "2026-12-12T08:30:00+00:00"
+  },
+  "createdAt": "2026-12-12T08:30:00+00:00"
+}

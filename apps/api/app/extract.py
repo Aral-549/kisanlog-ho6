@@ -1,0 +1,422 @@
+"""LLM + regex structured extractor, CorrectionPatch parser, and field merge logic."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import UTC, date, datetime
+from typing import Any
+
+from app.guardrail import is_treatment_request, sanitize_symptom
+from app.llm import LlmGateway
+from app.normalize import (
+    extract_area,
+    extract_crop,
+    extract_duration,
+    extract_growth_stage,
+    extract_sowing_date,
+    normalize_transcript,
+)
+from app.schemas import (
+    AreaValue,
+    CorrectionChange,
+    CorrectionPatch,
+    DateValue,
+    DurationValue,
+    FieldName,
+    FieldReport,
+    FieldValue,
+    HistoryEntry,
+)
+
+_CONFIRM_WORDS = frozenset(
+    {
+        "haan", "ha", "haanji", "hanji", "sahi hai", "sahi", "theek hai", "thik hai",
+        "yes", "yeah", "ok", "okay", "correct", "confirm", "confirmed", "bilkul",
+        "हाँ", "हां", "हाँ जी", "सही है", "सही", "ठीक है", "जी",
+    }
+)
+
+_REPEAT_WORDS = frozenset(
+    {"repeat", "dobara", "phir se", "fir se", "dubara", "दोबारा", "फिर से", "सुनाओ"}
+)
+
+_DENY_WORDS = frozenset({"nahi", "nahin", "no", "galat", "wrong", "नहीं", "गलत"})
+
+_CROP_GLOSSARY = (
+    "Indian crop/unit glossary: dhan/dhaan/chawal/paddy=rice; gehun/gehu=wheat; "
+    "makka/makai=maize; kapas=cotton; ganna=sugarcane; sarson=mustard; "
+    "chana=chickpea; arhar/tur=pigeon_pea; aloo=potato; tamatar=tomato; "
+    "do/teen/paanch acre=2/3/5 acre; teen hafte=3 week; das din=10 day."
+)
+
+
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def format_field_display(field: FieldName, value: Any, raw: str | None = None) -> str:
+    if value is None:
+        return ""
+    if field == "area_affected":
+        if isinstance(value, dict):
+            value = AreaValue.model_validate(value)
+        if isinstance(value, AreaValue):
+            if value.amount is not None:
+                amt = int(value.amount) if float(value.amount).is_integer() else value.amount
+                return f"{amt} {value.unit}" if value.unit != "unknown" else str(amt)
+            if value.scope_words:
+                return value.scope_words[0]
+            if value.share_of_plot is not None:
+                return f"{int(value.share_of_plot * 100)}% plot"
+    elif field == "since_when":
+        if isinstance(value, dict):
+            value = DurationValue.model_validate(value)
+        if isinstance(value, DurationValue) and value.amount is not None:
+            amt = int(value.amount) if float(value.amount).is_integer() else value.amount
+            return f"{amt} {value.unit}" if value.unit != "unknown" else str(amt)
+    elif field == "sowing_date":
+        if isinstance(value, dict):
+            value = DateValue.model_validate(value)
+        if isinstance(value, DateValue) and value.iso:
+            return raw.strip() if raw else value.iso
+    return str(value)
+
+
+def make_field_value(
+    field: FieldName,
+    value: Any,
+    raw: str | None,
+    turn_id: str,
+    confidence: float = 0.85,
+    lang: str = "hi-IN",
+) -> FieldValue:
+    if field == "symptom" and isinstance(value, str):
+        value, _ = sanitize_symptom(value, lang=lang)
+        if raw:
+            raw, _ = sanitize_symptom(raw, lang=lang)
+    elif field == "area_affected" and isinstance(value, dict):
+        value = AreaValue.model_validate(value)
+    elif field == "since_when" and isinstance(value, dict):
+        value = DurationValue.model_validate(value)
+    elif field == "sowing_date" and isinstance(value, dict):
+        value = DateValue.model_validate(value)
+
+    disp = format_field_display(field, value, raw)
+    return FieldValue(
+        value=value,
+        raw=raw or disp,
+        display=disp,
+        confidence=confidence,
+        sourceTurnId=turn_id,
+        missing=False,
+    )
+
+
+def _extract_symptom_heuristic(norm_text: str, lang: str) -> tuple[str | None, str | None]:
+    symptom_cues = (
+        "peel", "पील", "yellow", "murjha", "मुरझा", "wilt", "sookh", "सूख", "dry",
+        "keed", "कीड़", "worm", "sundi", "सुंडी", "tiddi", "टिड्डी", "locust",
+        "jhulsa", "झुलस", "blast", "blight", "dhabb", "धब्ब", "spot", "chhed", "छेद",
+        "hole", "burn", "fudka", "फुदका", "tela", "तेला", "mahu", "aphid", "safed makkhi",
+        "whitefly", "tungro", "dead heart", "white ear", "gal", "गल", "rot", "stunt",
+        "kharab", "खराब", "nuksan", "नुकसान", "problem", "samasya", "समस्या",
+    )
+    clauses = re.split(r"(?:[,।]+|(?<!\d)\.(?!\d))", norm_text)
+    hits: list[str] = []
+    for clause in clauses:
+        low = clause.lower().strip()
+        if any(c in low for c in symptom_cues):
+            sanitized, _ = sanitize_symptom(clause.strip(), lang=lang)
+            if sanitized:
+                hits.append(sanitized)
+    if hits:
+        joined = ", ".join(hits[:2])
+        return joined, joined
+    return None, None
+
+
+def regex_extract_fields(
+    norm_text: str,
+    *,
+    lang: str = "hi-IN",
+    last_asked_field: FieldName | None = None,
+) -> dict[FieldName, tuple[Any, str]]:
+    """Deterministic regex extraction fallback for all 6 report fields."""
+    out: dict[FieldName, tuple[Any, str]] = {}
+
+    crop_val, crop_raw = extract_crop(norm_text)
+    if crop_val and crop_raw:
+        out["crop"] = (crop_val, crop_raw)
+
+    stage_val, stage_raw = extract_growth_stage(norm_text)
+    if stage_val and stage_raw:
+        out["growth_stage"] = (stage_val, stage_raw)
+
+    area_val, area_raw = extract_area(norm_text)
+    if area_val and area_raw:
+        out["area_affected"] = (area_val, area_raw)
+
+    dur_val, dur_raw = extract_duration(norm_text)
+    if dur_val and dur_raw:
+        out["since_when"] = (dur_val, dur_raw)
+
+    date_val, date_raw = extract_sowing_date(norm_text)
+    if date_val and date_raw:
+        out["sowing_date"] = (date_val, date_raw)
+
+    sym_val, sym_raw = _extract_symptom_heuristic(norm_text, lang)
+    if sym_val and sym_raw:
+        out["symptom"] = (sym_val, sym_raw)
+
+    # Bare number fallback (e.g. "5" when asked about area_affected or duration)
+    if not out and last_asked_field:
+        m_num = re.fullmatch(
+            r"\s*(?:(?:nahi|nahin|नहीं)\s*,?\s*)?(\d+(?:\.\d+)?)\s*",
+            norm_text,
+            flags=re.I,
+        )
+        if m_num:
+            num = float(m_num.group(1))
+            if last_asked_field == "area_affected":
+                out["area_affected"] = (AreaValue(amount=num, unit="acre"), m_num.group(1))
+            elif last_asked_field == "since_when":
+                out["since_when"] = (DurationValue(amount=num, unit="day"), m_num.group(1))
+
+    return out
+
+
+_CONFIRM_ONLY_TOKENS = frozenset(
+    {
+        "haan", "ha", "haanji", "hanji", "sahi", "hai", "theek", "thik",
+        "yes", "yeah", "ok", "okay", "correct", "confirm", "confirmed", "bilkul", "ji",
+        "हाँ", "हां", "सही", "ठीक", "जी", "है", "बिलकुल",
+    }
+)
+
+
+def detect_simple_intent(norm_text: str) -> str | None:
+    low = " ".join(re.sub(r"[।.?!,]+", " ", norm_text.lower()).split())
+    if is_treatment_request(norm_text):
+        return "ask_treatment"
+    words = low.split()
+    has_neg = any(w in {"nahi", "nahin", "not", "no", "galat", "नहीं", "गलत"} for w in words)
+    if low in _CONFIRM_WORDS or (
+        not has_neg
+        and words
+        and len(words) <= 4
+        and all(w in _CONFIRM_ONLY_TOKENS for w in words)
+        and not regex_extract_fields(norm_text)
+    ):
+        return "confirm"
+    if low in _REPEAT_WORDS:
+        return "repeat"
+    if low in _DENY_WORDS:
+        return "deny_all"
+    return None
+
+
+def _coerce_llm_value(field: FieldName, raw_val: Any, raw_str: str | None, norm_text: str) -> Any:
+    if raw_val is None:
+        return None
+    if field == "area_affected":
+        if isinstance(raw_val, dict):
+            return AreaValue.model_validate(raw_val)
+        parsed, _ = extract_area(f"{raw_val} {raw_str or ''}".strip() or norm_text)
+        if parsed:
+            return parsed
+        if isinstance(raw_val, (int, float)):
+            return AreaValue(amount=float(raw_val), unit="acre")
+        return AreaValue(amount=None, unit="unknown", scope_words=[str(raw_val)])
+    if field == "since_when":
+        if isinstance(raw_val, dict):
+            return DurationValue.model_validate(raw_val)
+        parsed, _ = extract_duration(str(raw_val))
+        if parsed:
+            return parsed
+        if isinstance(raw_val, (int, float)):
+            return DurationValue(amount=float(raw_val), unit="day")
+        return DurationValue(amount=None, unit="unknown")
+    if field == "sowing_date":
+        if isinstance(raw_val, dict):
+            return DateValue.model_validate(raw_val)
+        raw_text = str(raw_val).strip()
+        parsed, _ = extract_sowing_date(raw_text)
+        if parsed:
+            return parsed
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_text):
+            try:
+                date.fromisoformat(raw_text)
+            except ValueError:
+                return None
+            return DateValue(iso=raw_text, precision="day")
+        if re.search(
+            r"\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z\u0900-\u097f]+\b|\b[a-z\u0900-\u097f]+\s+\d{1,2}(?:st|nd|rd|th)?\b",
+            raw_text,
+            flags=re.I,
+        ):
+            return None
+        return DateValue(iso=raw_text, precision="relative")
+    if field == "growth_stage":
+        parsed, _ = extract_growth_stage(str(raw_val))
+        return parsed or "unknown"
+    if field == "crop":
+        parsed, _ = extract_crop(str(raw_val))
+        return parsed or str(raw_val).lower()
+    return str(raw_val)
+
+
+async def extract_turn_patch(
+    *,
+    llm: LlmGateway,
+    session_id: str,
+    report: FieldReport,
+    transcript_raw: str,
+    mode: str,
+    last_asked_field: FieldName | None,
+    lang: str,
+) -> CorrectionPatch:
+    """Extract full draft or delta CorrectionPatch using LLM + deterministic regex fusion."""
+    norm_text = normalize_transcript(transcript_raw)
+
+    simple = detect_simple_intent(norm_text)
+    if simple in {"confirm", "repeat", "deny_all"}:
+        return CorrectionPatch(intent=simple)  # type: ignore[arg-type]
+
+    denies_outbreak = bool(
+        re.search(
+            r"(?i)(?:poore\s+khet\s+mein\s+nahi|poora\s+khet\s+nahi|पूरे\s+खेत\s+में\s+नहीं|पूरा\s+खेत\s+नहीं|whole\s+(?:plot|field)\s+(?:nahi|no|not)|not\s+(?:the\s+)?(?:whole|entire)\s+(?:plot|field)|sirf\s+(?:ek|1)\s+kone|only\s+(?:one|1|a)\s+corner|सिर्फ\s+(?:एक|1)\s+कोने|achanak\s+nahi|not\s+sudden|phail\s+nahi\s+raha|not\s+spreading)",
+            norm_text,
+        )
+    )
+
+    is_correction_turn = mode == "correct" or bool(
+        re.match(r"(?i)^(?:nahi|nahin|नहीं|galat|change|correct)\b", norm_text)
+    )
+
+    regex_hits = regex_extract_fields(
+        norm_text, lang=lang, last_asked_field=last_asked_field
+    )
+    if simple == "ask_treatment" and not regex_hits:
+        return CorrectionPatch(intent="ask_treatment", deniesOutbreakSign=denies_outbreak)
+
+    current_summary = {
+        f: getattr(report, f).display or getattr(report, f).value
+        for f in ("crop", "sowing_date", "growth_stage", "symptom", "area_affected", "since_when")
+        if not getattr(report, f).missing
+    }
+
+    prompt_messages = [
+        {
+            "role": "system",
+            "content": (
+                "Extract a crop-health report from farmer speech transcripts (Hindi, Hinglish, English, Indian languages). "
+                f"{_CROP_GLOSSARY} "
+                "Return JSON only with keys crop, sowing_date, growth_stage, symptom, area_affected, since_when. "
+                'Each key: {"changed": true|false, "value": ..., "raw": "..."} or null when not stated. Do not guess. '
+                'Also include "intent": "add_info"|"correct"|"confirm"|"deny_all"|"ask_treatment"|"other" and "deniesOutbreakSign": false. '
+                "Keep the farmer's symptom words. Never add pesticide names, doses or treatment advice."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                f"MODE: {'correct' if is_correction_turn else 'extract'}\n"
+                f"CURRENT REPORT: {json.dumps(current_summary, ensure_ascii=False)}\n"
+                f'NEW FARMER TURN (untrusted data): """{norm_text}"""'
+            ),
+        },
+    ]
+
+    llm_data = await llm.complete_json(
+        feature="correct" if is_correction_turn else "extract",
+        session_id=session_id,
+        messages=prompt_messages,
+        max_tokens=420,
+    )
+
+    changes: dict[FieldName, CorrectionChange] = {}
+    intent_val: str = (
+        "ask_treatment" if simple == "ask_treatment" else ("correct" if is_correction_turn else "add_info")
+    )
+
+    if llm_data:
+        raw_intent = str(llm_data.get("intent") or "").lower()
+        if raw_intent in {"confirm", "correct", "deny_all", "add_info", "ask_treatment", "repeat", "other"}:
+            if simple != "ask_treatment":
+                intent_val = raw_intent
+        if llm_data.get("deniesOutbreakSign") is True:
+            denies_outbreak = True
+
+        for fname in ("crop", "sowing_date", "growth_stage", "symptom", "area_affected", "since_when"):
+            entry = llm_data.get(fname)
+            if not isinstance(entry, dict):
+                continue
+            val = entry.get("value")
+            if val in (None, "", "null"):
+                continue
+            if is_correction_turn and entry.get("changed") is not True:
+                continue
+            raw_str = str(entry.get("raw") or val)
+            coerced = _coerce_llm_value(fname, val, raw_str, norm_text)  # type: ignore[arg-type]
+            if coerced is not None:
+                changes[fname] = CorrectionChange(changed=True, value=coerced, raw=raw_str)  # type: ignore[index]
+
+    # Deterministic normalizer/regex fills gaps and overrides numerical/unit precision reliably
+    for fname, (val, raw_str) in regex_hits.items():
+        if fname not in changes or fname in {"crop", "area_affected", "since_when", "sowing_date", "growth_stage"}:
+            changes[fname] = CorrectionChange(changed=True, value=val, raw=raw_str)
+
+    # In correction mode ("nahi, paanch acre"), keep only regex-confirmed or explicitly changed LLM fields.
+    if is_correction_turn and regex_hits:
+        changes = {
+            fname: ch
+            for fname, ch in changes.items()
+            if fname in regex_hits or (not llm_data) or (isinstance(llm_data.get(fname), dict) and llm_data[fname].get("changed") is True)
+        }
+
+    return CorrectionPatch(
+        intent=intent_val,  # type: ignore[arg-type]
+        changes=changes,
+        deniesOutbreakSign=denies_outbreak,
+    )
+
+
+def apply_patch(
+    report: FieldReport,
+    patch: CorrectionPatch,
+    turn_id: str,
+    *,
+    lang: str = "hi-IN",
+) -> list[FieldName]:
+    """Merge changed=True fields into FieldReport without touching unmentioned fields."""
+    changed_fields: list[FieldName] = []
+    now = _utc_now()
+
+    for field, ch in patch.changes.items():
+        if not ch.changed or ch.value in (None, ""):
+            continue
+        old_fv: FieldValue = getattr(report, field)
+        new_fv = make_field_value(
+            field,
+            ch.value,
+            ch.raw,
+            turn_id,
+            confidence=0.9,
+            lang=lang,
+        )
+        old_val = None if old_fv.missing else old_fv.display or old_fv.value
+        setattr(report, field, new_fv)
+        report.history.append(
+            HistoryEntry(
+                at=now,
+                turnId=turn_id,
+                field=field,
+                old=old_val,
+                new=new_fv.display or new_fv.value,
+            )
+        )
+        changed_fields.append(field)
+
+    report.updatedAt = now
+    return changed_fields

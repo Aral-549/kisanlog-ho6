@@ -1,0 +1,657 @@
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  --bg: #0b0c0e;
+  --fg: #f2efe9;
+  --accent: #ff5a26;
+  --accent-soft: #ff8e3c;
+  --muted: #98948d;
+  --surface: #131519;
+  --surface-raised: #1a1d23;
+  --border: #262a33;
+  --border-strong: #393f4d;
+  --ok: #36c982;
+  --warn: #f0b429;
+  --crit: #ff4757;
+  --high: #ff5a26;
+  --med: #e09f3e;
+  --low: #689bf2;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 0.22s;
+  --dur-base: 0.45s;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-text), sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  background: var(--accent);
+  color: #0b0c0e;
+  padding: 8px 12px;
+  font-family: var(--font-mono), monospace;
+  font-size: 13px;
+  z-index: 100;
+}
+
+.skip-link:focus {
+  left: 8px;
+}
+
+.mono {
+  font-family: var(--font-mono), monospace;
+}
+
+.display {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+/* ---- Shell Layout ---- */
+.warroom-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 75% 20%, rgba(255, 90, 38, 0.05), transparent 45%),
+    var(--bg);
+}
+
+.topbar {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  padding: 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.topbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.brand-title {
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.35rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  margin: 0;
+  color: var(--fg);
+}
+
+.brand-tag {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.75rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.health-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 999px;
+}
+
+.health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.health-dot.ok {
+  background: var(--ok);
+}
+
+.health-dot.degraded {
+  background: var(--warn);
+}
+
+.health-dot.off {
+  background: #555963;
+}
+
+/* ---- Intake Form ---- */
+.intake-form {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.intake-input-group {
+  display: flex;
+  flex: 1 1 380px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.text-input {
+  flex: 1 1 260px;
+  min-height: 44px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  color: var(--fg);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.875rem;
+  padding: 8px 12px;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.text-input:focus {
+  border-color: var(--accent);
+}
+
+.text-input-secondary {
+  flex: 0 1 240px;
+}
+
+.btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 2px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--fg);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--fg);
+  transform: translateY(-1px);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b0c0e;
+  font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+}
+
+.status-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  flex-wrap: wrap;
+}
+
+.progress-track {
+  flex: 1 1 180px;
+  max-width: 280px;
+  height: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.35s var(--ease-out);
+}
+
+/* ---- Main 3-Column Stage ---- */
+.stage-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr) 340px;
+  min-height: calc(100vh - 135px);
+}
+
+.rail {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.rail-right {
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+.rail-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rail-title {
+  margin: 0;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.rail-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---- Finding Cards ---- */
+.finding-card {
+  width: 100%;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 12px;
+  color: var(--fg);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.finding-card:hover {
+  border-color: var(--border-strong);
+  background: #101216;
+}
+
+.finding-card.active {
+  border-color: var(--accent);
+  background: rgba(255, 90, 38, 0.08);
+}
+
+.finding-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+}
+
+.sev-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  font-weight: 600;
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  border: 1px solid currentColor;
+}
+
+.sev-critical {
+  color: var(--crit);
+}
+.sev-high {
+  color: var(--high);
+}
+.sev-medium {
+  color: var(--med);
+}
+.sev-low,
+.sev-info {
+  color: var(--low);
+}
+
+.finding-title {
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.finding-loc {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.74rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.finding-evidence {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.74rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  color: #d6d2c9;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---- Graph Stage ---- */
+.graph-stage {
+  position: relative;
+  min-height: 540px;
+  background: var(--bg);
+}
+
+.graph-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.graph-chip-group {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+
+.hud-chip {
+  background: rgba(11, 12, 14, 0.92);
+  border: 1px solid var(--border-strong);
+  padding: 5px 10px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  color: var(--fg);
+  border-radius: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-chip-btn {
+  cursor: pointer;
+}
+
+.hud-chip-btn:hover {
+  border-color: var(--accent);
+}
+
+/* ---- Custom React Flow Node ---- */
+.rf-code-node {
+  min-width: 196px;
+  max-width: 224px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  padding: 8px 10px;
+  color: var(--fg);
+  font-family: var(--font-text), sans-serif;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.rf-code-node.dimmed {
+  opacity: 0.34;
+}
+
+.rf-code-node.origin {
+  border-color: var(--crit);
+  border-width: 2px;
+  background: #1f1114;
+}
+
+.rf-code-node.impacted {
+  border-color: var(--accent);
+  background: #1c1410;
+}
+
+.rf-code-node.pulsing {
+  border-color: #ffd166;
+  box-shadow: 0 0 0 3px rgba(255, 90, 38, 0.45);
+  transform: scale(1.03);
+}
+
+.rf-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.rf-node-label {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rf-node-file {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.rf-node-badge {
+  background: var(--accent);
+  color: #0b0c0e;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+}
+
+.rf-node-hop {
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+}
+
+/* ---- Inspector & Telemetry Cards ---- */
+.panel-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.metric-cell {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+}
+
+.metric-label {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.metric-val {
+  font-family: var(--font-mono), monospace;
+  font-size: 1.05rem;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.error-banner {
+  background: rgba(255, 71, 87, 0.12);
+  border: 1px solid var(--crit);
+  color: #ffd5d8;
+  padding: 10px 12px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.8rem;
+  border-radius: 2px;
+}
+
+.empty-stage-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.empty-stage-inner {
+  pointer-events: auto;
+  max-width: 520px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* React Flow Dark Overrides */
+.react-flow__controls button {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+  fill: var(--fg);
+}
+
+.react-flow__controls button:hover {
+  background: var(--surface-raised);
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+@media (max-width: 1120px) {
+  .stage-grid {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+
+  .rail {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    max-height: 360px;
+  }
+
+  .rail-right {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    max-height: none;
+  }
+
+  .graph-stage {
+    height: 520px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.15s !important;
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "rules": [
+    {
+      "ruleId": "E1",
+      "sign": "Whole-plot or widespread yellowing of leaves",
+      "sources": ["S4", "S5"],
+      "level": "escalate_if_widespread",
+      "triggers": [
+        "yellowing across the whole field",
+        "yellowing across the whole plot",
+        "entire field yellow",
+        "all leaves yellow",
+        "orange-yellow leaves",
+        "whole plot yellow",
+        "पूरा खेत पीला",
+        "पूरे खेत में पत्ते पीले",
+        "सारा खेत पीला",
+        "पूरी फसल पीली",
+        "पत्ते पीले पड़ गए",
+        "पत्ते पीले हो रहे",
+        "poora khet peela",
+        "poore khet mein patte peele",
+        "saara khet peela",
+        "puri fasal peeli",
+        "patte peele pad gaye",
+        "patte peele ho rahe"
+      ]
+    },
+    {
+      "ruleId": "E2",
+      "sign": "Sudden wilting or rapid plant drying",
+      "sources": ["S1", "S6", "S7"],
+      "level": "escalate",
+      "triggers": [
+        "sudden wilting",
+        "suddenly dried",
+        "plants drying up suddenly",
+        "sudden withering",
+        "अचानक मुरझा",
+        "अचानक सूख",
+        "एकदम सूख गए",
+        "achanak murjha",
+        "achanak sookh",
+        "ekdum sookh",
+        "ekdam sookh"
+      ]
+    },
+    {
+      "ruleId": "E3",
+      "sign": "Pest swarm, locusts, or insects marching across fields",
+      "sources": ["S2", "S11", "S12"],
+      "level": "escalate",
+      "triggers": [
+        "pest swarm",
+        "locust swarm",
+        "locusts",
+        "swarm",
+        "insects marching",
+        "cloud of insects",
+        "टिड्डी दल",
+        "टिड्डी",
+        "कीड़ों का झुंड",
+        "झुंड",
+        "tiddi dal",
+        "tiddi",
+        "keedon ka jhund",
+        "keede ka jhund",
+        "jhund"
+      ]
+    },
+    {
+      "ruleId": "E4",
+      "sign": "Hopper burn / brown planthopper scorched patches",
+      "sources": ["S1"],
+      "level": "escalate",
+      "triggers": [
+        "hopper burn",
+        "scorched appearance",
+        "circular patches of drying",
+        "brown plant hopper",
+        "brown planthopper",
+        "फुदका",
+        "भूरा फुदका",
+        "तेला",
+        "झुलसा हुआ गोल धब्बा",
+        "फसल गिर गई",
+        "fudka",
+        "bhura fudka",
+        "tela",
+        "jhulsa hua gol dhabba",
+        "gol gol dhanso"
+      ]
+    },
+    {
+      "ruleId": "E5",
+      "sign": "Swarming caterpillar / cattle-grazed defoliation",
+      "sources": ["S2"],
+      "level": "escalate",
+      "triggers": [
+        "cattle grazed appearance",
+        "seedlings cut on large scale",
+        "swarming caterpillar",
+        "सूँडी",
+        "सुंडी",
+        "झुंड में सुंडी",
+        "पौध काट दी",
+        "मवेशी चरे जैसा",
+        "suundi",
+        "jhund mein sundi",
+        "paudh kaat di"
+      ]
+    },
+    {
+      "ruleId": "E6",
+      "sign": "Fall armyworm / armyworm whorl damage",
+      "sources": ["S9", "S10"],
+      "level": "watch_escalate_if_severe",
+      "triggers": [
+        "fall armyworm",
+        "armyworm",
+        "whorl eaten",
+        "extensive defoliation",
+        "ragged holes",
+        "फॉल आर्मीवर्म",
+        "सैनिक कीट",
+        "मक्का की सुंडी",
+        "पोंगे में कीड़ा",
+        "पत्ते छलनी",
+        "sainik keet",
+        "makka ki sundi",
+        "ponge mein keeda",
+        "patte mein bade chhed"
+      ]
+    },
+    {
+      "ruleId": "E7",
+      "sign": "Severe rice blast / burnt field appearance",
+      "sources": ["S6"],
+      "level": "watch_escalate_if_severe",
+      "triggers": [
+        "field appears burnt",
+        "neck blast",
+        "blast",
+        "ब्लास्ट",
+        "झोंका रोग",
+        "खेत जला हुआ दिखे",
+        "गर्दन तोड़",
+        "jhonka rog",
+        "gardan tod"
+      ]
+    },
+    {
+      "ruleId": "E8",
+      "sign": "Bacterial leaf blight / kresek seedling death",
+      "sources": ["S7"],
+      "level": "watch_escalate_if_severe",
+      "triggers": [
+        "bacterial blight",
+        "kresek",
+        "seedlings died after transplanting",
+        "straw yellow leaves",
+        "जीवाणु झुलसा",
+        "पत्ती झुलसा",
+        "रोपाई के बाद पौध मर गए",
+        "jeevanu jhulsa",
+        "patti jhulsa",
+        "ropai ke baad paudh mar gaye"
+      ]
+    },
+    {
+      "ruleId": "E9",
+      "sign": "Stem borer dead heart / white ear spreading",
+      "sources": ["S3"],
+      "level": "watch",
+      "triggers": [
+        "dead heart",
+        "white ear",
+        "central shoot dried",
+        "तना छेदक",
+        "डेड हार्ट",
+        "बीच की गोभ सूख",
+        "सफेद बाली",
+        "tana chhedak",
+        "beech ki gobh sookh",
+        "safed baali"
+      ]
+    },
+    {
+      "ruleId": "E10",
+      "sign": "Rapid spread across plants or neighbouring fields",
+      "sources": ["S2"],
+      "level": "modifier",
+      "triggers": [
+        "spreading fast",
+        "spreading",
+        "neighbouring field",
+        "neighboring field",
+        "all over",
+        "फैल रहा है",
+        "फैल रही है",
+        "तेजी से फैल",
+        "पड़ोसी खेत",
+        "चारों तरफ",
+        "phail raha",
+        "phail rahi",
+        "tezi se phail",
+        "padosi khet",
+        "charon taraf"
+      ]
+    },
+    {
+      "ruleId": "E11",
+      "sign": "Large share of plot affected (>= 50%)",
+      "sources": ["S1", "S6"],
+      "level": "modifier",
+      "triggers": [
+        "half of the field",
+        "half the field",
+        "whole field",
+        "whole plot",
+        "entire field",
+        "most of the",
+        "आधा खेत",
+        "आधे खेत",
+        "पूरा खेत",
+        "पूरे खेत",
+        "सारा खेत",
+        "ज्यादातर",
+        "अधिकतर",
+        "aadha khet",
+        "aadhe khet",
+        "poora khet",
+        "poore khet",
+        "saara khet",
+        "zyadatar"
+      ]
+    },
+    {
+      "ruleId": "E12",
+      "sign": "Severe sheath blight",
+      "sources": ["S8"],
+      "level": "watch",
+      "triggers": [
+        "sheath blight",
+        "all leaves blighted",
+        "शीथ ब्लाइट",
+        "तना झुलसा"
+      ]
+    }
+  ],
+  "scope_limiters": [
+    "sirf", "bas", "kuch", "ek kone", "thoda", "thodi",
+    "सिर्फ", "बस", "कुछ", "एक कोने", "थोड़ा", "थोड़े",
+    "only", "few", "one corner", "some plants", "a corner"
+  ],
+  "negations": [
+    "nahi", "nahin", "mat", "नहीं", "ना", "not", "no"
+  ]
+}

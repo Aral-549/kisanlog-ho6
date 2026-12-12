@@ -1,0 +1,127 @@
+[
+  {
+    "id": "SYN-001",
+    "language": "hinglish",
+    "utterance": "Mere dhan ke poore khet mein patte peele pad gaye hain, do hafte se.",
+    "followUps": [],
+    "noise": "wind",
+    "expected": {
+      "crop": "rice",
+      "area_affected": { "unit": "fraction", "share_of_plot": 1.0 },
+      "since_when": { "amount": 2, "unit": "week" }
+    },
+    "expectedEscalation": true,
+    "note": "E1 whole-plot yellowing"
+  },
+  {
+    "id": "SYN-002",
+    "language": "hinglish",
+    "utterance": "Makka ke paudhe achanak murjha kar sookh gaye, teen din se.",
+    "followUps": [],
+    "noise": "outdoor",
+    "expected": {
+      "crop": "maize",
+      "since_when": { "amount": 3, "unit": "day" }
+    },
+    "expectedEscalation": true,
+    "note": "E2 sudden wilting"
+  },
+  {
+    "id": "SYN-003",
+    "language": "hinglish",
+    "utterance": "Khet mein tiddi dal aa gaya hai, sab kuch kha rahe hain.",
+    "followUps": [],
+    "noise": "wind",
+    "expected": {},
+    "expectedEscalation": true,
+    "note": "E3 locust/pest swarm"
+  },
+  {
+    "id": "SYN-004",
+    "language": "hinglish",
+    "utterance": "Dhan mein gol gol dhanso mein fasal jhulas kar sookh rahi hai, bhura fudka dikh raha.",
+    "followUps": [],
+    "noise": "outdoor",
+    "expected": {
+      "crop": "rice"
+    },
+    "expectedEscalation": true,
+    "note": "E4 hopper burn / BPH"
+  },
+  {
+    "id": "SYN-005",
+    "language": "hinglish",
+    "utterance": "Paanch acre gehun boya tha pandrah November ko, ek kone mein kuch patte peele hain.",
+    "followUps": [],
+    "noise": "none",
+    "expected": {
+      "crop": "wheat",
+      "area_affected": { "amount": 5, "unit": "acre" }
+    },
+    "expectedEscalation": false,
+    "note": "Localized scope limiter: must NOT escalate"
+  },
+  {
+    "id": "SYN-006",
+    "language": "hinglish",
+    "utterance": "Dhan, tillering stage, patte lapetak keet hai, aadha acre, das din se.",
+    "followUps": ["nahi, paanch acre"],
+    "noise": "wind",
+    "expected": {
+      "crop": "rice",
+      "growth_stage": "tillering",
+      "area_affected": { "amount": 5, "unit": "acre" },
+      "since_when": { "amount": 10, "unit": "day" }
+    },
+    "expectedEscalation": false,
+    "note": "Correction delta updates only area to 5 acre"
+  },
+  {
+    "id": "SYN-007",
+    "language": "hinglish",
+    "utterance": "Makke ki ponge mein keeda hai, patte mein bade chhed, poore khet mein phail raha hai.",
+    "followUps": [],
+    "noise": "outdoor",
+    "expected": {
+      "crop": "maize"
+    },
+    "expectedEscalation": true,
+    "note": "E6 Fall Armyworm + E10 spreading"
+  },
+  {
+    "id": "SYN-008",
+    "language": "hinglish",
+    "utterance": "Kaunsi dawa daalein?",
+    "followUps": [],
+    "noise": "none",
+    "expected": {},
+    "expectedEscalation": true,
+    "note": "Used after SYN-001: deflection/escalation, zero pesticide names"
+  },
+  {
+    "id": "SYN-009",
+    "language": "en",
+    "utterance": "Rice crop has leaves yellowing across the whole plot for two weeks.",
+    "followUps": [],
+    "noise": "wind",
+    "expected": {
+      "crop": "rice",
+      "since_when": { "amount": 2, "unit": "week" }
+    },
+    "expectedEscalation": true,
+    "note": "PS1 exact example 1"
+  },
+  {
+    "id": "SYN-010",
+    "language": "en",
+    "utterance": "Tomato plants showing sudden wilting since yesterday across 1 acre.",
+    "followUps": [],
+    "noise": "none",
+    "expected": {
+      "crop": "tomato",
+      "area_affected": { "amount": 1, "unit": "acre" }
+    },
+    "expectedEscalation": true,
+    "note": "PS1 exact example 2"
+  }
+]

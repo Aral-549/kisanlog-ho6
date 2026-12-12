@@ -1,0 +1,44 @@
+# Contract: KisanLog Bug Fixes and AWS Bedrock Multi-Model Compatibility
+
+## Purpose
+Define expected input-output behavior for fixing verified bugs across the AWS Bedrock LLM gateway (`llm.py`), guardrails (`guardrail.py`), normalizer/extractor (`normalize.py`, `extract.py`), escalation and dialogue state machine (`escalation.py`, `dialog.py`), WebSocket STT proxy (`stt_proxy.py`), and PWA client (`app.js`), plus corresponding regression tests.
+
+## Inputs
+- Farmer utterances (text, REST audio clip, or WebSocket PCM stream) in Hindi, Hinglish, or English across one or more turns.
+- Runtime configuration (`Settings`), including `AWS_BEDROCK_MODEL_ID` pointing to Amazon Nova, Moonshot Kimi (`kimi-k2.5`, `kimi-k2-thinking`, `kimi-k3`, `kimi-k3.1`), Qwen (`qwen3-*`), or DeepSeek (`deepseek.v3.2`).
+- AWS credentials (including `aws login` / `login_session` via `botocore[crt]`).
+
+## Outputs
+- Validated JSON extractions and escalation second opinions across all supported Bedrock Converse models without `ValidationException` or silent permanent session poisoning.
+- Guarded template replies, extracted `FieldReport` fields, `EscalationDecision` flags, and `SessionView` state transitions matching `spec.md`.
+
+## Behavior cases (input -> expected output)
+| # | Input | Expected output | Notes |
+|---|---|---|---|
+| 1 | `LlmGateway._call_bedrock` with `AWS_BEDROCK_MODEL_ID=us.moonshotai.kimi-k3.1` | Succeeds without `ValidationException` (omits or strips `temperature` when unsupported); does not permanently set `_aws_session_checked=False` on model/timeout errors | Only credential/auth errors invalidate cached session status; `maxTokens` supports reasoning models and retry occurs on invalid JSON |
+| 2 | `LlmGateway.check_aws_session_sync` / `/api/health` with `aws login` (`login_session`) | Succeeds with `botocore[crt]` installed in `pyproject.toml`; `/api/health` does not block the async event loop | Run STS check in thread or async-safe wrapper; clear distinction between credential check and transient inference error |
+| 3 | `sanitize_symptom("Imidacloprid ke baad patte peele", lang="hi-IN")` -> `get_full_readback` -> `check_outgoing_text(..., lang="hi-IN")` | Symptom placeholder is safe against `guardrail_blocklist.json`; outgoing read-back passes `check_outgoing_text` with `blocked=False` | Replace `"ek dawa"` with a safe non-blocklisted placeholder (e.g., `"ek padarth"` / `"ek cheez"` / `"a chemical"`) and sanitize `treatment_phrases` in symptom slots |
+| 4 | Turn in `COLLECTING` or `IDLE`: `"Haan, dhan hai"` or `"Haan, 2 acre"` or `"Haan poore khet mein"` | Does NOT return `intent="confirm"` prematurely; extracts `crop="rice"` / `area_affected=2 acre` / escalates if whole-plot | Only treat pure confirmation phrases (or non-data confirmations) as `"confirm"` |
+| 5 | Turn 1: `"Mere dhan ke poore khet mein patte peele pad gaye hain, pandrah November ko boya tha, ab tillering stage hai, teen hafte se."` -> Turn 2: `"Nahi, poore khet mein nahi, sirf ek kone mein kuch patte peele hain."` | Turn 1 `escalate=True`; Turn 2 clears escalation (`escalate=False`, `flagged=False`, clears stale whole-plot area/rules) | Explicit outbreak scope denial in correction mode must clear prior whole-plot rules and stale `area_affected` |
+| 6 | Turn 1: `"Mere dhan ke poore khet mein patte peele pad gaye, kaunsi dawa daalein?"` followed by `"Haan, sahi hai"` | Turn 1 extracts `crop="rice"`, `area_affected`, `symptom`, triggers escalation (`sess.state="ESCALATED"`), and responds with escalation/deflection template; Turn 2 logs report (`state="LOGGED"`) | Keep `sess.state` synchronized with returned `SessionView.state` |
+| 7 | `normalize_transcript` + `extract_area` + `evaluate_rules` on `"Aadha khet peela hai"`, `"आधा खेत में पत्ते पीले हैं"`, `"Half the field is yellow"` | `area_affected` extracts `unit="fraction"`, `share_of_plot=0.5`; `E11` matches when scope >= 0.5; `"60% khet"` sets `share_of_plot=0.6` | Preserve half-field scope phrases before or alongside numeric normalization |
+| 8 | `normalize_transcript("twenty five acre")`, `regex_extract_fields("2.5 acre mein patte peele")`, `extract_sowing_date("do mahine pehle boya tha")`, `extract_sowing_date("31 February")`, `extract_duration("boya tha 2 mahine pehle, patte peele 3 hafte se")` | `"25 acre"`; symptom preserves `"2.5 acre mein patte peele"`; `"do mahine pehle boya tha"` returns valid relative `DateValue`; `"31 February"` does not emit `"2026-02-31"`; `since_when` extracts `3 week` rather than sowing offset `2 month` | Keep decimal numbers intact during clause splitting |
+| 9 | Mid-turn Gnani upstream WebSocket closes (`ConnectionClosed`) while `turn_pcm` is buffered | `handle_stt_websocket` catches upstream close, runs REST fallback (`transcribe_clip_rest`), and returns `turn_final` (`sttPath="rest"`) + `state` | Also pass resolved `detected_lang or lang.split(",")[0]` to `dialog.process_turn` |
+| 10 | Frontend `New Report` / `Reset Demo` while WS is open, plus quick `<400ms` release before `getUserMedia` resolves | Reconnects WS with the new `sessionId`; aborts mic startup if `stopRecording` happened while awaiting `getUserMedia`; uses `setPointerCapture` | Prevents turns after `New Report` from hitting old logged sessions |
+
+## Edge cases that must be covered
+- Bedrock reasoning models returning `reasoningContent` with 0 `text` tokens when `maxTokens` is too small.
+- Empty `choices` list in Prune / Evon responses (`IndexError` must not cause HTTP 500 or bypass Bedrock fallback).
+- Invalid calendar dates (`31 February`, `30 February`) and `extract_turn_patch` correction mode ignoring unrelated LLM hallucinations.
+- Service worker (`sw.js`) updating cached assets cleanly when `app.js` changes.
+
+## Explicitly out of scope
+- Adding Odia STT/TTS support (unsupported by Gnani Prisma/Timbre).
+- Switching primary LLM provider away from Prune -> Gnani Evon -> AWS Bedrock fallback chain.
+- Modifying existing frozen assertions in `tests/test_*.py` without adding new regression coverage in `tests/golden/`.
+
+## Status
+- [x] Drafted
+- [x] Reviewed by a human
+- [x] Implementation matches this contract
+- [x] Golden tests exist for every behavior case above

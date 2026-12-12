@@ -1,0 +1,432 @@
+"""Dialogue state machine coordinating extraction, escalation, guardrails, and persistence."""
+
+from __future__ import annotations
+
+import logging
+import re
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from app.config import Settings
+from app.escalation import build_escalation_decision, load_escalation_rules
+from app.extract import apply_patch, extract_turn_patch
+from app.guardrail import check_outgoing_text, is_treatment_request
+from app.llm import LlmGateway
+from app.normalize import normalize_transcript
+from app.schemas import (
+    AreaValue,
+    DialogState,
+    FieldName,
+    FieldReport,
+    FieldValue,
+    SessionReply,
+    SessionView,
+    SttPath,
+    VoiceSegmentRef,
+    VoiceTurn,
+)
+from app.store import ReportStore
+from app.templates import (
+    get_deflection_reply,
+    get_delta_readback,
+    get_deny_all_reply,
+    get_didnt_hear_reply,
+    get_escalation_message,
+    get_full_readback,
+    get_greeting,
+    get_missing_field_question,
+    get_non_escalated_close,
+)
+
+logger = logging.getLogger(__name__)
+
+_WHOLE_SCOPE_RE = re.compile(
+    r"(?i)(?:poore\s+khet(?:\s+mein)?|poora\s+khet|saara\s+khet|puri\s+fasal|"
+    r"whole\s+plot|whole\s+field|entire\s+field|पूरा\s+खेत|पूरे\s+खेत(?:\s+में)?|सारा\s+खेत|पूरी\s+फसल)"
+)
+
+MISSING_PRIORITY: list[FieldName] = [
+    "symptom",
+    "crop",
+    "area_affected",
+    "since_when",
+    "growth_stage",
+    "sowing_date",
+]
+
+
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+@dataclass
+class ActiveSession:
+    session_id: str
+    lang: str
+    state: DialogState
+    report: FieldReport
+    turns: list[VoiceTurn] = field(default_factory=list)
+    questions_asked: int = 0
+    last_asked_field: FieldName | None = None
+    replies: dict[str, tuple[str, str]] = field(default_factory=dict)  # replyId -> (text, lang)
+
+
+class DialogManager:
+    """Manages active farmer sessions, transitions, and guarded replies."""
+
+    def __init__(self, settings: Settings, store: ReportStore, llm: LlmGateway) -> None:
+        self.settings = settings
+        self.store = store
+        self.llm = llm
+        self.sessions: dict[str, ActiveSession] = {}
+        self._farmer_seq = 0
+
+    def _next_farmer_ref(self) -> str:
+        self._farmer_seq += 1
+        return f"SYN-FARMER-{self._farmer_seq:03d}"
+
+    def create_session(self, session_id: str | None = None, lang: str = "hi-IN") -> ActiveSession:
+        sid = session_id or f"sess-{uuid.uuid4().hex[:10]}"
+        now = _utc_now()
+        report = FieldReport(
+            reportId=f"rep-{uuid.uuid4().hex[:10]}",
+            sessionId=sid,
+            farmerRef=self._next_farmer_ref(),
+            language=lang,
+            status="draft",
+            createdAt=now,
+            updatedAt=now,
+        )
+        sess = ActiveSession(
+            session_id=sid,
+            lang=lang,
+            state="IDLE",
+            report=report,
+        )
+        self.sessions[sid] = sess
+        return sess
+
+    def get_or_create(self, session_id: str | None, lang: str = "hi-IN") -> ActiveSession:
+        if session_id and session_id in self.sessions:
+            sess = self.sessions[session_id]
+            if lang:
+                sess.lang = lang
+                sess.report.language = lang
+            return sess
+        return self.create_session(session_id=session_id, lang=lang)
+
+    def _build_reply(self, sess: ActiveSession, raw_text: str) -> SessionReply:
+        safe_text, blocked, rule = check_outgoing_text(
+            raw_text,
+            lang=sess.lang,
+            escalated=sess.report.escalation.escalate,
+        )
+        reply_id = f"rep-{uuid.uuid4().hex[:10]}"
+        sess.replies[reply_id] = (safe_text, sess.lang)
+        return SessionReply(
+            replyId=reply_id,
+            text=safe_text,
+            lang=sess.lang,
+            guardrailBlocked=blocked,
+            guardrailRule=rule,
+        )
+
+    def initial_view(self, sess: ActiveSession) -> SessionView:
+        reply = self._build_reply(sess, get_greeting(sess.lang))
+        return SessionView(
+            sessionId=sess.session_id,
+            state=sess.state,
+            report=sess.report,
+            reply=reply,
+        )
+
+    def _missing_fields(self, report: FieldReport) -> list[FieldName]:
+        return [f for f in MISSING_PRIORITY if getattr(report, f).missing]
+
+    async def _run_escalation(
+        self,
+        sess: ActiveSession,
+        *,
+        denies_outbreak: bool = False,
+    ) -> None:
+        all_turns_text = " . ".join(t.transcriptNormalized for t in sess.turns if t.transcriptNormalized)
+        rules_summary = "\n".join(
+            f"{r['ruleId']}: {r['sign']} ({', '.join(r['triggers'][:4])})"
+            for r in load_escalation_rules()["rules"]
+        )
+
+        # Run optional LLM & AWS Bedrock second opinions in parallel (recall-first, 6.5 s timeout)
+        async def _llm_opinion() -> dict[str, Any] | None:
+            if self.settings.DEMO_MODE:
+                return None
+            return await self.llm.complete_json(
+                feature="escalate",
+                session_id=sess.session_id,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "You classify whether a farmer's crop-problem description matches any outbreak warning sign in the list. "
+                            'Return JSON only: {"escalate": true|false, "ruleIds": ["E1"], "evidence": "<short quote>", "confidence": 0-1}. '
+                            "Escalate if the description plausibly matches an outbreak sign (whole-plot/widespread yellowing, sudden wilting, swarm/locusts, hopper burn, rapid spread across field, or severe defoliation). "
+                            "Do NOT escalate ordinary localized yellowing (e.g. 'patte peele ho rahe hain, 2 acre mein') unless whole-plot/entire-field/all-leaves/spreading-fast/sudden/swarm cues are stated. "
+                            "Do NOT give pesticide names, doses, or treatment advice."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": f"SIGNS:\n{rules_summary}\n\nFARMER TURNS:\n\"\"\"{all_turns_text}\"\"\"",
+                    },
+                ],
+                max_tokens=180,
+                timeout_seconds=6.5,
+            )
+
+        import asyncio
+
+        llm_res, bedrock_res = await asyncio.gather(
+            _llm_opinion(),
+            self.llm.bedrock_escalation_opinion(
+                turns_text=all_turns_text,
+                signs_summary=rules_summary,
+                timeout_seconds=6.5,
+            ),
+            return_exceptions=True,
+        )
+
+        llm_dict = llm_res if isinstance(llm_res, dict) else None
+        bedrock_dict = bedrock_res if isinstance(bedrock_res, dict) else None
+
+        llm_esc = bool(llm_dict.get("escalate")) if llm_dict else False
+        llm_rules = [str(r) for r in (llm_dict.get("ruleIds") or [])] if llm_dict else []
+        llm_conf = (
+            float(llm_dict["confidence"])
+            if llm_dict and isinstance(llm_dict.get("confidence"), (int, float))
+            else None
+        )
+        llm_ev = str(llm_dict.get("evidence") or "") if llm_dict else ""
+
+        br_esc = bool(bedrock_dict.get("escalate")) if bedrock_dict else False
+        br_rules = [str(r) for r in (bedrock_dict.get("ruleIds") or [])] if bedrock_dict else []
+
+        sess.report.escalation = build_escalation_decision(
+            full_text=all_turns_text,
+            report=sess.report,
+            lang=sess.lang,
+            llm_escalate=llm_esc,
+            llm_rules=llm_rules,
+            llm_confidence=llm_conf,
+            llm_evidence=llm_ev,
+            bedrock_escalate=br_esc,
+            bedrock_rules=br_rules,
+            denies_outbreak=denies_outbreak,
+        )
+
+    async def process_turn(
+        self,
+        *,
+        session_id: str | None,
+        transcript_raw: str,
+        stt_path: SttPath,
+        lang: str = "hi-IN",
+        audio_ms: int = 0,
+        detected_language: str | None = None,
+        segments: list[VoiceSegmentRef] | None = None,
+    ) -> SessionView:
+        sess = self.get_or_create(session_id, lang=lang)
+        clean_raw = transcript_raw.strip()
+
+        if not clean_raw:
+            reply = self._build_reply(sess, get_didnt_hear_reply(sess.lang))
+            return SessionView(
+                sessionId=sess.session_id,
+                state=sess.state,
+                report=sess.report,
+                reply=reply,
+                lastAskedField=sess.last_asked_field,
+                questionsAsked=sess.questions_asked,
+            )
+
+        turn_id = f"trn-{uuid.uuid4().hex[:10]}"
+        norm_text = normalize_transcript(clean_raw)
+        logger.info(
+            "pipeline_stage=normalize session=%s turn=%s stt_path=%s len=%d",
+            sess.session_id,
+            turn_id,
+            stt_path,
+            len(norm_text),
+        )
+        turn = VoiceTurn(
+            turnId=turn_id,
+            sessionId=sess.session_id,
+            index=len(sess.turns) + 1,
+            audioMs=audio_ms,
+            sttPath=stt_path,
+            transcriptRaw=clean_raw,
+            transcriptNormalized=norm_text,
+            detectedLanguage=detected_language or lang,
+            segments=segments or [VoiceSegmentRef(segmentId=f"{turn_id}-1", text=clean_raw)],
+            createdAt=_utc_now(),
+        )
+        sess.turns.append(turn)
+
+        mode = "correct" if sess.state in {"READBACK", "CONFIRMING", "ESCALATED"} else "extract"
+        patch = await extract_turn_patch(
+            llm=self.llm,
+            session_id=sess.session_id,
+            report=sess.report,
+            transcript_raw=clean_raw,
+            mode=mode,
+            last_asked_field=sess.last_asked_field,
+            lang=sess.lang,
+        )
+        turn.intent = patch.intent
+        logger.info(
+            "pipeline_stage=extract session=%s turn=%s intent=%s fields=%s denies_outbreak=%s",
+            sess.session_id,
+            turn_id,
+            patch.intent,
+            sorted(patch.changes.keys()),
+            patch.deniesOutbreakSign,
+        )
+
+        # Handle treatment deflection immediately (still preserving any extracted fields & synced state)
+        if patch.intent == "ask_treatment" or is_treatment_request(norm_text):
+            changed_fields = apply_patch(sess.report, patch, turn_id, lang=sess.lang)
+            await self._run_escalation(sess, denies_outbreak=patch.deniesOutbreakSign)
+            if sess.report.escalation.escalate:
+                sess.state = "ESCALATED"
+            self.store.save_turn(turn)
+            self.store.save_report(sess.report)
+            msg = (
+                get_escalation_message(sess.lang)
+                if sess.report.escalation.escalate
+                else get_deflection_reply(sess.lang)
+            )
+            reply = self._build_reply(sess, msg)
+            logger.info(
+                "pipeline_stage=guardrail session=%s turn=%s state=%s escalated=%s blocked=%s",
+                sess.session_id,
+                turn_id,
+                sess.state,
+                sess.report.escalation.escalate,
+                reply.guardrailBlocked,
+            )
+            return SessionView(
+                sessionId=sess.session_id,
+                state=sess.state,
+                report=sess.report,
+                lastTurn=turn,
+                reply=reply,
+                changedFields=changed_fields,
+                lastAskedField=sess.last_asked_field,
+                questionsAsked=sess.questions_asked,
+            )
+
+        changed_fields = apply_patch(sess.report, patch, turn_id, lang=sess.lang)
+
+        if patch.deniesOutbreakSign:
+            if (
+                "area_affected" not in changed_fields
+                and sess.report.area_affected.value
+                and sess.report.area_affected.value.share_of_plot is not None
+                and sess.report.area_affected.value.share_of_plot >= 0.5
+                and sess.report.area_affected.value.unit == "fraction"
+            ):
+                sess.report.area_affected = FieldValue(
+                    value=AreaValue(amount=None, unit="fraction", share_of_plot=None, scope_words=[]),
+                    raw="localized",
+                    display="localized",
+                    confidence=0.8,
+                    sourceTurnId=turn_id,
+                    missing=False,
+                )
+            if "symptom" not in changed_fields and sess.report.symptom.value:
+                cleaned_sym = " ".join(_WHOLE_SCOPE_RE.sub("", sess.report.symptom.value).split())
+                if cleaned_sym and cleaned_sym != sess.report.symptom.value:
+                    sess.report.symptom.value = cleaned_sym
+                    sess.report.symptom.display = cleaned_sym
+                    if sess.report.symptom.raw:
+                        sess.report.symptom.raw = " ".join(
+                            _WHOLE_SCOPE_RE.sub("", sess.report.symptom.raw).split()
+                        )
+
+        # Re-run escalation on full turn history + updated report (skip slow remote LLM re-check on pure confirm/repeat/deny)
+        if patch.intent in {"confirm", "repeat", "deny_all"} and not changed_fields:
+            pass
+        else:
+            await self._run_escalation(sess, denies_outbreak=patch.deniesOutbreakSign)
+
+        logger.info(
+            "pipeline_stage=escalation session=%s turn=%s escalate=%s level=%s rules=%s",
+            sess.session_id,
+            turn_id,
+            sess.report.escalation.escalate,
+            sess.report.escalation.level,
+            [r.ruleId for r in sess.report.escalation.matchedRules],
+        )
+
+        escalated_now = sess.report.escalation.escalate
+        reply_parts: list[str] = []
+
+        if patch.intent == "confirm" and sess.state in {"READBACK", "CONFIRMING", "ESCALATED"}:
+            sess.state = "LOGGED"
+            sess.report.status = "logged"
+            if escalated_now:
+                reply_parts.append(get_escalation_message(sess.lang))
+            else:
+                reply_parts.append(get_non_escalated_close(sess.lang))
+        elif patch.intent == "deny_all" and not changed_fields:
+            sess.state = "CONFIRMING"
+            reply_parts.append(get_deny_all_reply(sess.lang))
+        elif patch.intent == "repeat":
+            sess.state = "CONFIRMING"
+            reply_parts.append(get_full_readback(sess.report, sess.lang))
+        elif mode == "correct" and changed_fields:
+            sess.state = "ESCALATED" if escalated_now else "CONFIRMING"
+            sess.report.status = "readback"
+            if escalated_now:
+                reply_parts.append(get_escalation_message(sess.lang))
+            reply_parts.append(get_delta_readback(sess.report, changed_fields, sess.lang))
+        else:
+            missing = self._missing_fields(sess.report)
+            if escalated_now:
+                sess.state = "ESCALATED"
+                reply_parts.append(get_escalation_message(sess.lang))
+
+            if missing and sess.questions_asked < 2 and not escalated_now:
+                next_field = missing[0]
+                sess.state = "COLLECTING"
+                sess.last_asked_field = next_field
+                sess.questions_asked += 1
+                reply_parts.append(get_missing_field_question(next_field, sess.lang))
+            else:
+                sess.state = "ESCALATED" if escalated_now else "CONFIRMING"
+                sess.report.status = "readback"
+                sess.last_asked_field = None
+                reply_parts.append(get_full_readback(sess.report, sess.lang))
+
+        self.store.save_turn(turn)
+        self.store.save_report(sess.report)
+
+        reply = self._build_reply(sess, " ".join(reply_parts))
+        logger.info(
+            "pipeline_stage=guardrail session=%s turn=%s state=%s blocked=%s rule=%s",
+            sess.session_id,
+            turn_id,
+            sess.state,
+            reply.guardrailBlocked,
+            reply.guardrailRule,
+        )
+        return SessionView(
+            sessionId=sess.session_id,
+            state=sess.state,
+            report=sess.report,
+            lastTurn=turn,
+            reply=reply,
+            changedFields=changed_fields,
+            lastAskedField=sess.last_asked_field,
+            questionsAsked=sess.questions_asked,
+        )
