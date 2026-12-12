@@ -11,7 +11,7 @@ from typing import Any
 
 from app.config import Settings
 from app.escalation import build_escalation_decision, load_escalation_rules
-from app.extract import apply_patch, extract_turn_patch
+from app.extract import apply_patch, extract_turn_patch, is_grounded
 from app.guardrail import check_outgoing_text, is_treatment_request
 from app.llm import LlmGateway
 from app.normalize import normalize_transcript
@@ -170,6 +170,8 @@ class DialogManager:
                         "content": (
                             "You classify whether a farmer's crop-problem description matches any outbreak warning sign in the list. "
                             'Return JSON only: {"escalate": true|false, "ruleIds": ["E1"], "evidence": "<short quote>", "confidence": 0-1}. '
+                            "evidence must be words copied exactly from the farmer turns, in the same script; "
+                            "if the farmer only asked a question or gave no symptom, escalate is false. "
                             "Escalate if the description plausibly matches an outbreak sign (whole-plot/widespread yellowing, sudden wilting, swarm/locusts, hopper burn, rapid spread across field, or severe defoliation). "
                             "Do NOT escalate ordinary localized yellowing (e.g. 'patte peele ho rahe hain, 2 acre mein') unless whole-plot/entire-field/all-leaves/spreading-fast/sudden/swarm cues are stated. "
                             "Do NOT give pesticide names, doses, or treatment advice."
@@ -207,6 +209,17 @@ class DialogManager:
             else None
         )
         llm_ev = str(llm_dict.get("evidence") or "") if llm_dict else ""
+        # Recall-first still holds, but a model vote must quote something the farmer said.
+        # A quote that is not in any turn is invented (seen live on a question-only turn).
+        raw_turns_text = " . ".join(t.transcriptRaw for t in sess.turns if t.transcriptRaw)
+        if llm_esc and llm_ev and not is_grounded(llm_ev, all_turns_text, raw_turns_text):
+            logger.info(
+                "pipeline_stage=escalation_grounding session=%s dropped=llm_vote_ungrounded_evidence",
+                sess.session_id,
+            )
+            llm_esc = False
+            llm_rules = []
+            llm_ev = ""
 
         br_esc = bool(bedrock_dict.get("escalate")) if bedrock_dict else False
         br_rules = [str(r) for r in (bedrock_dict.get("ruleIds") or [])] if bedrock_dict else []

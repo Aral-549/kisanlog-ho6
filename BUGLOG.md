@@ -97,6 +97,13 @@ resolved — it's just hidden until the next rewrite.
 - **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case13_question_only_transcript_yields_no_llm_fields`, `test_golden_case14_devanagari_evidence_is_kept`
 - **Status:** fixed (golden cases pass; real-model probe `work/probe_grounding.py`: question-only turn fills nothing, two real answers still fill 4 fields each)
 
+## 2026-12-12 — Grounding review findings (adversarial pass on PR #3)
+- **Symptom:** A unit word grounded an invented number ("kitne acre…?" kept "2 acre"); statements with ask words lost their symptom ("फसल खराब हो गई क्या करूं"); stop-word evidence ("meri fasal") carried an invented "locust swarm" value into escalation; nukta/chandrabindu spellings failed to ground; "whole" matched the cue "hole"; the LLM escalation vote flagged the greeting question with a made-up quote; unknown durations displayed as `amount=None unit='unknown'`.
+- **Root cause:** `is_grounded` ignored 1-char tokens and used a bare substring test; `_ASK_WORDS` searched the whole clause with no word edges; symptom value came from the model, not the evidence; no Unicode folding; Latin cues were plain substrings; `_run_escalation` trusted any LLM vote; `format_field_display` fell back to `str(value)`.
+- **Stage/module:** `apps/api/app/extract.py` (`is_grounded`, `_norm_for_match`, `_extract_symptom_heuristic`, `format_field_display`, prompt), `apps/api/app/dialog.py` (escalation vote, prompt)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — cases 15-20 (`test_golden_case15_…` to `test_golden_case20_…`)
+- **Status:** fixed (107/107 tests; real-model probe: greeting question → nothing and no flag; Hindi/Hinglish answers still fill fields; real whole-field report still flags)
+
 ## 2026-12-12 — Frontend v2 review minors M1-M10
 - **Symptom:** Held Enter toggled recording (M1); a stale press stopped the next press's mic (M2); a 350-700 ms press before the mic was live did nothing (M3); a non-JSON 200 on reset hung on "Connecting…" (M4); leaving chat or hiding the app sent half a sentence and played the reply elsewhere (M5); a reply played over a live mic and removed its bubble (M6); browser speech could leave "speaking" stuck and blob URLs leaked (M7); every capture error said "mic blocked" (M8); first Safari press could stay suspended (M9); second finger stopped recording, no timeout on a hung permission prompt, raw upstream errors in the status line (M10).
 - **Root cause:** See `work/adversarial-frontend-v2.md` for each sequence.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -83,6 +84,10 @@ def format_field_display(field: FieldName, value: Any, raw: str | None = None) -
             value = DateValue.model_validate(value)
         if isinstance(value, DateValue) and value.iso:
             return raw.strip() if raw else value.iso
+    # A parsed object with no amount (e.g. "pichhle somvar se") shows the farmer's words,
+    # never the Python repr "amount=None unit='unknown'".
+    if raw and not isinstance(value, (str, int, float)):
+        return raw.strip()
     return str(value)
 
 
@@ -116,32 +121,60 @@ def make_field_value(
     )
 
 
-_GENERIC_SYMPTOM_CUES = frozenset({"problem", "samasya", "समस्या", "kharab", "खराब", "nuksan", "नुकसान"})
-_ASK_WORDS = re.compile(
-    r"(?:\b(?:kya|kaun|kaunsi|kitn\w*|kaise|kab|bata\w*|what|which|how|when|tell)\b"
-    r"|क्या|कौन|कितन|कैसे|कब|बता)",
+_DEVA = "\u0900-\u097f"
+
+
+def _cue(pattern: str) -> re.Pattern[str]:
+    """Latin cues start on a word boundary ("hole" must not match "whole");
+    Devanagari cues must not sit inside a longer Devanagari word on the left."""
+    if re.match(r"[a-z]", pattern):
+        return re.compile(rf"\b{pattern}", flags=re.I)
+    return re.compile(rf"(?<![{_DEVA}]){pattern}")
+
+
+_SPECIFIC_SYMPTOM_CUES = tuple(
+    _cue(p)
+    for p in (
+        "peel", "पील", "yellow", "murjha", "मुरझा", "wilt", "sookh", "सूख", r"dry\b", "drying",
+        "keed", "कीड़", "worm", "sundi", "सुंडी", "tiddi", "टिड्डी", "locust",
+        "jhulsa", "झुलस", "blast", "blight", "dhabb", "धब्ब", "spot", "chhed", "छेद",
+        r"holes?\b", "burn", "fudka", "फुदका", "tela", "तेला", "mahu", "aphid", "safed makkhi",
+        "whitefly", "tungro", "dead heart", "white ear", r"gal(?:\b|na|ne|ta|te|ti|a\b|i\b)",
+        r"गल(?!त)", r"rot(?!at)", "stunt",
+    )
+)
+_GENERIC_SYMPTOM_CUES = tuple(
+    _cue(p) for p in ("problem", "samasya", "समस्या", "kharab", "खराब", "nuksan", "नुकसान")
+)
+# A clause that opens with a question word, or ends by asking the farmer to tell, is a question.
+_ASK_START = re.compile(
+    r"^(?:kya|kaun\w*|kitn\w*|kaise|kab|kahan|what|which|how|when|where"
+    r"|क्या|कौन\S*|कितन\S*|कैसे|कब|कहाँ|कहां)(?:\s|$)",
+    flags=re.I,
+)
+_ASK_END = re.compile(
+    r"(?:^|\s)(?:bataen|bataiye|bataye|batayen|batao|batana|tell me|बताएँ|बताएं|बताइए|बताइये|बताओ|बताना)$",
     flags=re.I,
 )
 
 
+def _is_question_clause(clause: str) -> bool:
+    if "?" in clause:
+        return True
+    c = _norm_for_match(clause)
+    return bool(_ASK_START.search(c) or _ASK_END.search(c))
+
+
 def _extract_symptom_heuristic(norm_text: str, lang: str) -> tuple[str | None, str | None]:
-    symptom_cues = (
-        "peel", "पील", "yellow", "murjha", "मुरझा", "wilt", "sookh", "सूख", "dry",
-        "keed", "कीड़", "worm", "sundi", "सुंडी", "tiddi", "टिड्डी", "locust",
-        "jhulsa", "झुलस", "blast", "blight", "dhabb", "धब्ब", "spot", "chhed", "छेद",
-        "hole", "burn", "fudka", "फुदका", "tela", "तेला", "mahu", "aphid", "safed makkhi",
-        "whitefly", "tungro", "dead heart", "white ear", "gal", "गल", "rot", "stunt",
-        "kharab", "खराब", "nuksan", "नुकसान", "problem", "samasya", "समस्या",
-    )
     clauses = re.split(r"(?:[,।]+|(?<!\d)\.(?!\d))", norm_text)
     hits: list[str] = []
     for clause in clauses:
         low = clause.lower().strip()
-        specific = any(c in low for c in symptom_cues if c not in _GENERIC_SYMPTOM_CUES)
-        generic = any(c in low for c in _GENERIC_SYMPTOM_CUES)
-        # "Samasya / problem" alone names no symptom when it sits in a question or a request
-        # ("kaun si fasal hai, kitne hisse mein samasya hai?", "apni samasya bataen").
-        if generic and not specific and ("?" in low or _ASK_WORDS.search(low)):
+        specific = any(p.search(low) for p in _SPECIFIC_SYMPTOM_CUES)
+        generic = any(p.search(low) for p in _GENERIC_SYMPTOM_CUES)
+        # "Samasya / problem" alone names no symptom when the clause is a question or a request
+        # ("kitne hisse mein samasya hai?", "apni samasya bataen"). Statements keep it.
+        if generic and not specific and _is_question_clause(low):
             continue
         if specific or generic:
             sanitized, _ = sanitize_symptom(clause.strip(), lang=lang)
@@ -287,14 +320,35 @@ def _coerce_llm_value(field: FieldName, raw_val: Any, raw_str: str | None, norm_
 _MATCH_PUNCT = re.compile(r"[\"'\u201c\u201d\u2018\u2019.,!?\u0964\u0965;:()\[\]{}\u2026\-\u2013\u2014/]")
 
 
+_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\ufeff]")
+
+# Words that say nothing on their own; evidence made only of these grounds nothing.
+_STOP_WORDS = frozenset(
+    {
+        "fasal", "फसल", "crop", "hai", "है", "hain", "हैं", "ho", "हो", "raha", "rahe", "rahi",
+        "रहा", "रहे", "रही", "mera", "meri", "mere", "मेरा", "मेरी", "मेरे", "ka", "ki", "ke",
+        "का", "की", "के", "ko", "को", "mein", "me", "में", "se", "से", "aur", "और", "ya", "या",
+        "yeh", "ye", "यह", "ये", "woh", "वह", "kya", "क्या", "hal", "हाल", "the", "a", "an",
+        "of", "in", "is", "are", "my", "and", "or", "it", "this", "tha", "thi", "था", "थी",
+    }
+)
+
+
 def _norm_for_match(text: str) -> str:
-    return " ".join(_MATCH_PUNCT.sub(" ", text.casefold()).split())
+    """Casefold, unify Devanagari spellings (nukta, chandrabindu, zero-width), drop punctuation."""
+    s = unicodedata.normalize("NFD", text.casefold())
+    s = _ZERO_WIDTH.sub("", s)
+    s = s.replace("\u093c", "")  # nukta: फ़ == फ, ड़ == ड
+    s = unicodedata.normalize("NFC", s).replace("\u0901", "\u0902")  # ँ -> ं
+    return " ".join(_MATCH_PUNCT.sub(" ", s).split())
 
 
 def is_grounded(raw_evidence: str, *texts: str) -> bool:
     """True when the LLM's quoted evidence actually occurs in what the farmer said.
 
-    Whole phrase match, or at least 60% of its words (len >= 2) present as words.
+    Rules: every number in the evidence must appear as a whole word; the evidence must
+    hold at least one content (non-stop) word; then either the whole phrase occurs on
+    word boundaries, or at least 60% of its content words occur as words.
     """
     raw = _norm_for_match(raw_evidence or "")
     if not raw:
@@ -302,14 +356,20 @@ def is_grounded(raw_evidence: str, *texts: str) -> bool:
     hay = " ".join(_norm_for_match(t) for t in texts if t)
     if not hay:
         return False
-    if raw in hay:
-        return True
-    tokens = [tok for tok in raw.split() if len(tok) >= 2]
-    if not tokens:
-        return False
     hay_tokens = set(hay.split())
-    hits = sum(1 for tok in tokens if tok in hay_tokens)
-    return hits / len(tokens) >= 0.6
+    raw_tokens = raw.split()
+
+    numbers = [tok for tok in raw_tokens if any(ch.isdigit() for ch in tok)]
+    if any(num not in hay_tokens for num in numbers):
+        return False
+
+    content = [tok for tok in raw_tokens if tok not in _STOP_WORDS and not any(ch.isdigit() for ch in tok)]
+    if not content:
+        return False
+    if f" {raw} " in f" {hay} ":
+        return True
+    hits = sum(1 for tok in content if tok in hay_tokens)
+    return hits / len(content) >= 0.6
 
 
 async def extract_turn_patch(
@@ -360,6 +420,8 @@ async def extract_turn_patch(
                 f"{_CROP_GLOSSARY} "
                 "Return JSON only with keys crop, sowing_date, growth_stage, symptom, area_affected, since_when. "
                 'Each key: {"changed": true|false, "value": ..., "raw": "..."} or null when not stated. Do not guess. '
+                '"raw" must be the exact words copied from the farmer turn, in the same script, never translated or paraphrased; '
+                "a field whose raw words are not in the turn is discarded. "
                 'Also include "intent": "add_info"|"correct"|"confirm"|"deny_all"|"ask_treatment"|"other" and "deniesOutbreakSign": false. '
                 "Keep the farmer's symptom words. Never add pesticide names, doses or treatment advice."
             ),
@@ -404,6 +466,9 @@ async def extract_turn_patch(
             if is_correction_turn and entry.get("changed") is not True:
                 continue
             raw_str = str(entry.get("raw") or val)
+            if fname == "symptom":
+                # Only grounded words reach the report (and escalation), never the model's paraphrase.
+                val = raw_str
             if not is_grounded(raw_str, norm_text, transcript_raw):
                 # The model filled a field the farmer never spoke (e.g. from a question). Drop it.
                 logger.info(

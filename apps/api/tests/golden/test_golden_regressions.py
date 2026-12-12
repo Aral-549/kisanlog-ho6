@@ -1245,3 +1245,134 @@ async def test_golden_case14_devanagari_evidence_is_kept(tmp_path: Path) -> None
     )
     assert "crop" in patch_res.changes
     assert "symptom" in patch_res.changes
+
+# ---------------------------------------------------------------------------
+# Cases #15-#19: grounding review findings (work/adversarial-grounding.md)
+# ---------------------------------------------------------------------------
+
+
+def _mock_gw(tmp_path: Path, payload: dict) -> LlmGateway:
+    cfg = Settings(SQLITE_PATH=tmp_path / "reports.db", DEMO_MODE=False, AWS_BEDROCK_ENABLED=False)
+    gw = LlmGateway(cfg)
+    gw.complete_json = AsyncMock(return_value=payload)  # type: ignore[method-assign]
+    return gw
+
+
+@pytest.mark.parametrize(
+    ("transcript", "raw"),
+    [
+        ("kitne acre mein samasya hai?", "2 acre"),
+        ("कितने क्षेत्र में यह समस्या है — जैसे एकड़ या बीघा?", "2 एकड़"),
+        ("How much area is affected, for example in acres or bigha?", "2 acres"),
+    ],
+)
+async def test_golden_case15_unit_word_does_not_ground_invented_number(
+    tmp_path: Path, transcript: str, raw: str
+) -> None:
+    gw = _mock_gw(
+        tmp_path,
+        {"intent": "add_info", "area_affected": {"changed": True, "value": raw, "raw": raw}},
+    )
+    patch_res = await extract_turn_patch(
+        llm=gw, session_id="s15", report=_empty_report(), transcript_raw=transcript,
+        mode="extract", last_asked_field=None, lang="hi-IN",
+    )
+    assert "area_affected" not in patch_res.changes
+
+
+@pytest.mark.parametrize(
+    "transcript",
+    [
+        "फसल खराब हो गई क्या करूं",
+        "batata kharab ho gaya, kya karu",
+        "maine kal bataya tha fasal kharab hai",
+        "कबूतरों से फसल का नुकसान हो रहा है",
+        "क्यारी में फसल खराब है",
+    ],
+)
+def test_golden_case16_statements_with_ask_words_keep_symptom(transcript: str) -> None:
+    hits = regex_extract_fields(normalize_transcript(transcript), lang="hi-IN")
+    assert "symptom" in hits
+
+
+async def test_golden_case17_invented_symptom_value_cannot_ride_on_stop_words(tmp_path: Path) -> None:
+    gw = _mock_gw(
+        tmp_path,
+        {
+            "intent": "add_info",
+            "symptom": {"changed": True, "value": "locust swarm eating whole field", "raw": "meri fasal"},
+        },
+    )
+    patch_res = await extract_turn_patch(
+        llm=gw, session_id="s17a", report=_empty_report(), transcript_raw="meri fasal ka hal bataiye",
+        mode="extract", last_asked_field=None, lang="hi-IN",
+    )
+    assert "symptom" not in patch_res.changes
+
+    gw2 = _mock_gw(
+        tmp_path,
+        {"intent": "add_info", "symptom": {"changed": True, "value": "locust swarm", "raw": "patte murjha"}},
+    )
+    patch2 = await extract_turn_patch(
+        llm=gw2, session_id="s17b", report=_empty_report(), transcript_raw="Mere khet mein patte murjha rahe",
+        mode="extract", last_asked_field=None, lang="hi-IN",
+    )
+    assert "locust" not in str(patch2.changes["symptom"].value).lower()
+
+
+async def test_golden_case18_unicode_variants_still_ground(tmp_path: Path) -> None:
+    gw = _mock_gw(
+        tmp_path,
+        {"intent": "add_info", "crop": {"changed": True, "value": "green_gram", "raw": "मूंग"}},
+    )
+    patch_res = await extract_turn_patch(
+        llm=gw, session_id="s18", report=_empty_report(), transcript_raw="मेरी मूँग की फ़सल में दिक्कत है",
+        mode="extract", last_asked_field=None, lang="hi-IN",
+    )
+    assert "crop" in patch_res.changes
+
+
+@pytest.mark.parametrize(
+    "transcript",
+    ["Which part of the whole field has a problem?", "kya yeh galat hai ya sahi samasya hai?"],
+)
+def test_golden_case19_cue_substrings_do_not_make_questions_symptoms(transcript: str) -> None:
+    hits = regex_extract_fields(normalize_transcript(transcript), lang="hi-IN")
+    assert "symptom" not in hits
+
+async def test_golden_case20_llm_outbreak_vote_needs_quoted_evidence(tmp_path: Path) -> None:
+    """Real 2026-12-12 run: the greeting question alone got an LLM E1 vote quoting
+    'पूरी फसल में पीलापन', words the farmer never said."""
+    cfg = Settings(SQLITE_PATH=tmp_path / "reports.db", DEMO_MODE=False, AWS_BEDROCK_ENABLED=False)
+    gw = LlmGateway(cfg)
+
+    async def fake(*, feature: str, **_kw: object) -> dict:
+        if feature == "escalate":
+            return {"escalate": True, "ruleIds": ["E1"], "evidence": "पूरी फसल में पीलापन", "confidence": 0.9}
+        return {"intent": "add_info"}
+
+    gw.complete_json = AsyncMock(side_effect=fake)  # type: ignore[method-assign]
+    gw.bedrock_escalation_opinion = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    dialog = DialogManager(cfg, ReportStore(cfg.SQLITE_PATH), gw)
+    view = await dialog.process_turn(
+        session_id=None,
+        transcript_raw="नमस्ते, अपनी फसल की समस्या बताएँ। कौन सी फसल है, लक्षण क्या हैं और कितने हिस्से में समस्या है?",
+        stt_path="rest",
+        lang="hi-IN",
+    )
+    assert view.report.escalation.escalate is False
+    assert "llm" not in view.report.escalation.decidedBy
+
+    async def fake_grounded(*, feature: str, **_kw: object) -> dict:
+        if feature == "escalate":
+            return {"escalate": True, "ruleIds": ["E1"], "evidence": "poore khet mein patte peele", "confidence": 0.9}
+        return {"intent": "add_info"}
+
+    gw.complete_json = AsyncMock(side_effect=fake_grounded)  # type: ignore[method-assign]
+    view2 = await dialog.process_turn(
+        session_id=None,
+        transcript_raw="Mere dhan ke poore khet mein patte peele pad gaye hain.",
+        stt_path="rest",
+        lang="hi-IN",
+    )
+    assert view2.report.escalation.escalate is True
