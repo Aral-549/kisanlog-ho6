@@ -3,7 +3,7 @@
   "short_name": "KisanLog",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#10130e",
-  "theme_color": "#10130e",
+  "background_color": "#FAF7F0",
+  "theme_color": "#FAF7F0",
   "icons": []
 }

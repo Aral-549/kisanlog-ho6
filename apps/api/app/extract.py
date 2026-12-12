@@ -345,8 +345,8 @@ async def extract_turn_patch(
         if raw_intent in {"confirm", "correct", "deny_all", "add_info", "ask_treatment", "repeat", "other"}:
             if simple != "ask_treatment":
                 intent_val = raw_intent
-        if llm_data.get("deniesOutbreakSign") is True:
-            denies_outbreak = True
+        # Never let an LLM alone cancel a rule-based escalation (spec 14.2);
+        # denies_outbreak stays governed by the deterministic denial check above.
 
         for fname in ("crop", "sowing_date", "growth_stage", "symptom", "area_affected", "since_when"):
             entry = llm_data.get(fname)

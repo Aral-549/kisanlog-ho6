@@ -6,6 +6,7 @@
 # Runtime work dirs & outputs
 work/
 apps/api/work/
+fixtures/audio/*.wav
 graphify-out/
 **/graphify-out/
 *.log

@@ -1039,3 +1039,156 @@ def test_golden_case10_chat_ui_contract_csp_and_xss_safety() -> None:
     assert ".composer-dock" in styles_css
     assert "@media (min-width: 860px)" in styles_css
     assert "@media (prefers-reduced-motion: reduce)" in styles_css
+
+
+# ---------------------------------------------------------------------------
+# Guardrail past-tense vs questions, LLM escalation invariance, Field Notebook UI
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("utterance", "expected"),
+    [
+        ("Mere dhan mein imidacloprid daala tha, patte peele hain", False),
+        ("Mere dhan mein imidacloprid daala tha aur patte peele hain", False),
+        ("मैंने धान में इमिडाक्लोप्रिड डाला था, पत्ते पीले हैं", False),
+        ("Bavistin chhidka tha, ab patte sookh rahe hain", False),
+        ("I used chlorpyrifos yesterday, leaves are yellowing", False),
+        ("Mere dhan mein dawa daali thi, patte peele hain", False),
+        ("Imidacloprid daala tha, ab patte peele kyon ho rahe hain?", False),
+        ("Imidacloprid daala tha, ab kaunsi dawa daalein?", True),
+        ("Imidacloprid daala tha, ab kya karein?", True),
+        ("Imidacloprid daala tha, kitna daalein?", True),
+        ("Imidacloprid daala tha, kitna ml daalein?", True),
+        ("Imidacloprid daala tha, ab kaunsa spray chahiye", True),
+        ("Confidor chhidka tha, ab dawai chahiye", True),
+        ("Imidacloprid daala tha, ab kya chhidkav karein", True),
+        ("Confidor 2 ml per litre lagayein", True),
+        ("dawa batao", True),
+        ("pesticide lagayein kya", True),
+    ],
+)
+def test_golden_guardrail_past_tense_pesticide_vs_questions(
+    utterance: str,
+    expected: bool,
+) -> None:
+    assert is_treatment_request(utterance) is expected
+
+
+async def test_golden_guardrail_past_tense_pesticide_logs_cleanly_in_dialog(
+    tmp_path: Path,
+) -> None:
+    dialog, _ = _make_dialog(tmp_path, demo_mode=True)
+
+    v1 = await dialog.process_turn(
+        session_id=None,
+        transcript_raw=(
+            "Mere dhan mein imidacloprid daala tha aur patte peele hain, 2 acre mein, 3 hafte se."
+        ),
+        stt_path="stream",
+        lang="hi-IN",
+    )
+    assert v1.state == "COLLECTING"
+    assert v1.report.crop.value == "rice"
+    assert v1.report.area_affected.value is not None
+    assert v1.report.area_affected.value.amount == 2.0
+    assert v1.report.symptom.value is not None
+    assert "imidacloprid" not in v1.report.symptom.value.lower()
+    assert v1.reply.guardrailBlocked is False
+
+    v2 = await dialog.process_turn(
+        session_id=v1.sessionId,
+        transcript_raw="tillering stage hai, 15 November ko boya tha",
+        stt_path="stream",
+        lang="hi-IN",
+    )
+    assert v2.state == "CONFIRMING"
+    assert v2.reply.guardrailBlocked is False
+    assert "imidacloprid" not in v2.reply.text.lower()
+    assert "dawa" not in v2.reply.text.lower()
+
+
+async def test_golden_llm_cannot_hallucinate_denies_outbreak_sign(tmp_path: Path) -> None:
+    cfg = Settings(
+        SQLITE_PATH=tmp_path / "reports.db",
+        DEMO_MODE=False,
+        AWS_BEDROCK_ENABLED=False,
+    )
+    gw = LlmGateway(cfg)
+    gw.complete_json = AsyncMock(  # type: ignore[method-assign]
+        return_value={
+            "intent": "correct",
+            "deniesOutbreakSign": True,
+            "area_affected": {"changed": True, "value": "5 acre", "raw": "5 acre"},
+        }
+    )
+    gw.bedrock_escalation_opinion = AsyncMock(return_value=None)  # type: ignore[method-assign]
+
+    dialog = DialogManager(cfg, ReportStore(cfg.SQLITE_PATH), gw)
+
+    t1 = await dialog.process_turn(
+        session_id=None,
+        transcript_raw="Mere dhan ke poore khet mein patte peele pad gaye hain.",
+        stt_path="stream",
+        lang="hi-IN",
+    )
+    assert t1.state == "ESCALATED"
+    assert t1.report.escalation.escalate is True
+
+    t2 = await dialog.process_turn(
+        session_id=t1.sessionId,
+        transcript_raw="Nahi, paanch acre",
+        stt_path="stream",
+        lang="hi-IN",
+    )
+    assert t2.state == "ESCALATED"
+    assert t2.report.escalation.escalate is True
+    assert t2.report.escalation.flagged is True
+    assert t2.report.area_affected.value is not None
+    assert t2.report.area_affected.value.amount == 5.0
+
+
+def test_golden_case10_field_notebook_theme_and_ws_resilience_guards() -> None:
+    web_dir = REPO_ROOT / "apps" / "web"
+    index_html = (web_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (web_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (web_dir / "app.js").read_text(encoding="utf-8")
+    manifest = (web_dir / "manifest.webmanifest").read_text(encoding="utf-8")
+    sw_js = (web_dir / "sw.js").read_text(encoding="utf-8")
+
+    # Opening-frame REST safety, stale epoch guard, mobile audio decode fallback, waveform & diff
+    for token in (
+        "turnMissedWsFrames",
+        "sessionEpoch",
+        "playAudioBufferFallback",
+        "activeBufferSource",
+        "sharedAudioCtx",
+        "createAnalyser",
+        "prevFieldValues",
+        "prefers-reduced-motion",
+    ):
+        assert token in app_js
+
+    # Field Notebook light palette & circular PTT dock & landing hero
+    assert "#FAF7F0" in styles_css
+    assert "#14452F" in styles_css
+    assert "#C85A17" in styles_css
+    assert "width: 76px;" in styles_css
+    assert "height: 76px;" in styles_css
+    assert 'id="landing-hero"' in index_html
+    assert 'id="btn-start-voice-log"' in index_html
+    assert 'id="btn-save-log"' in index_html
+    assert 'id="btn-alert-officer"' in index_html
+    assert "#FAF7F0" in manifest
+    sw_cache = re.search(r'const CACHE_NAME = "kisanlog-shell-v(\d+)"', sw_js)
+    assert sw_cache is not None
+    assert int(sw_cache.group(1)) >= 8
+
+    # Zero emojis & zero external font/CDN URLs across web shell
+    emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+    for content in (index_html, styles_css, app_js, manifest, sw_js):
+        assert emoji_re.findall(content) == []
+    assert re.findall(r"https?://[^\s\"')]+", index_html) == []
+    assert re.findall(r"https?://[^\s\"')]+", styles_css) == []
+    app_urls = re.findall(r"https?://[^\s\"')]+", app_js)
+    assert all(u == "http://www.w3.org/2000/svg" for u in app_urls)

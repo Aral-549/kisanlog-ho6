@@ -38,7 +38,7 @@
   ],
   "treatment_question_patterns": [
     "kya\\s+dawa", "kaun\\s*si\\s+dawa", "konsi\\s+dawa", "dawai\\s+bata",
-    "kya\\s+daal", "kitna\\s+spray", "which\\s+pesticide", "what\\s+pesticide",
+    "kya\\s+daal(?:ein|un|o|na)?(?!\\w)", "kitna\\s+spray", "which\\s+pesticide", "what\\s+pesticide",
     "which\\s+fungicide", "which\\s+insecticide", "what\\s+spray",
     "which\\s+chemical", "which\\s+medicine", "how\\s+to\\s+cure",
     "how\\s+to\\s+treat", "how\\s+much\\s+dose", "dosage",

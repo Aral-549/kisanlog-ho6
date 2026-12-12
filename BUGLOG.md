@@ -61,3 +61,24 @@ resolved — it's just hidden until the next rewrite.
 - **Stage/module:** `apps/api/app/stt_proxy.py`, `apps/web/app.js`, `apps/web/sw.js`
 - **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case9_ws_midturn_connection_closed_runs_rest_fallback`, `test_golden_case9_edge_ws_partial_then_connection_closed_runs_rest_fallback`, `test_golden_case10_frontend_reconnect_pointer_guard_and_sw_cache`, `test_golden_case10_chat_ui_contract_csp_and_xss_safety`
 - **Status:** verified
+
+## 2026-12-12 — Opening mic frames dropped while WebSocket handshake still pending
+- **Symptom:** Speaking immediately after tapping/holding PTT before `wsReady` flipped true (e.g. right after `New Report` or language change) omitted opening audio frames from streaming STT.
+- **Root cause:** `workletNode.port.onmessage` sent frames only when `wsReady` was `true` without tracking missed opening frames for REST fallback; late fetch responses after `New Report` also lacked a `sessionEpoch` guard.
+- **Stage/module:** `apps/web/app.js` (`startRecording`, `stopRecording`, `playReplyTts`, `sendTextTurn`, `startNewReport`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case10_field_notebook_theme_and_ws_resilience_guards`
+- **Status:** verified
+
+## 2026-12-12 — LLM deniesOutbreakSign could cancel rule-based escalation
+- **Symptom:** If an LLM hallucinated `"deniesOutbreakSign": true` during a non-denial correction like `"Nahi, paanch acre"`, `extract_turn_patch` cleared whole-plot escalation.
+- **Root cause:** `extract_turn_patch` set `denies_outbreak = True` whenever `llm_data.get("deniesOutbreakSign") is True`, overriding `spec.md` §14.2 ("Never let an LLM cancel a rule-based escalation").
+- **Stage/module:** `apps/api/app/extract.py` (`extract_turn_patch`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_llm_cannot_hallucinate_denies_outbreak_sign`
+- **Status:** verified
+
+## 2026-12-12 — Past-tense pesticide mention falsely blocked crop report logging
+- **Symptom:** Reporting `"Mere dhan mein imidacloprid daala tha, patte peele hain"` triggered `is_treatment_request` deflection and left session state `IDLE`.
+- **Root cause:** Substring `"daal" in low` matched past-tense `"daala"`, and whole-string checking lacked clause-level separation between past-tense reporting and follow-up advice clauses.
+- **Stage/module:** `apps/api/app/guardrail.py` (`is_treatment_request`, `_clause_requests_treatment`), `apps/api/app/guardrail_blocklist.json`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_guardrail_past_tense_pesticide_vs_questions`, `test_golden_guardrail_past_tense_pesticide_logs_cleanly_in_dialog`
+- **Status:** verified

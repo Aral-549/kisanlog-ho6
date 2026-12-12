@@ -1,6 +1,6 @@
 .PHONY: dev test test-api lint tunnel
 
-VENV ?= $(HOME)/.venvs/voicesec-api
+VENV ?= $(or $(wildcard apps/api/.venv),$(wildcard .venv),$(wildcard $(HOME)/.venvs/kisanlog-api),$(HOME)/.venvs/voicesec-api)
 PYTHON := $(VENV)/bin/python
 PYTEST := $(VENV)/bin/pytest
 UVICORN := $(VENV)/bin/uvicorn

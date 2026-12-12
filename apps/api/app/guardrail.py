@@ -29,23 +29,76 @@ def _compile_word_pattern(terms: list[str]) -> re.Pattern[str]:
     return re.compile(rf"(?i)(?<!\w)(?:{'|'.join(escaped)})(?!\w)")
 
 
+_TREATMENT_TARGET_RE = _compile_word_pattern(
+    [
+        "dawa", "dawai", "दवा", "दवाई", "pesticide", "fungicide",
+        "insecticide", "herbicide", "bactericide", "spray", "spraying",
+        "chhidkav", "छिड़काव", "cure", "ilaaj", "ilaj", "treatment",
+        "remedy", "उपचार", "इलाज", "upchar", "chemical", "medicine",
+    ]
+)
+
+_ADVICE_ACTION_RE = _compile_word_pattern(
+    [
+        "daal", "daalein", "daalun", "daalo", "dalen", "chhidk",
+        "chhidkein", "lagayein", "lagao", "karein", "karun", "karo",
+        "use", "apply", "mix", "डालें", "डालो", "डालूँ", "छिड़कें",
+        "लगाएं", "करें", "बता", "बताओ", "बताइए", "bata", "batao",
+        "bataiye", "suggest", "recommend",
+    ]
+)
+
+_QUESTION_CUE_RE = _compile_word_pattern(
+    [
+        "kya", "kaun", "kaunsi", "konsi", "kaunsa", "konsa", "kitna",
+        "kitni", "which", "what", "how", "should", "can", "क्या",
+        "कौन", "कौनसी", "कौनसा", "कितना", "कितनी", "चाहिए", "chahiye",
+    ]
+)
+
+_PAST_REPORT_RE = re.compile(
+    r"(?i)(?<!\w)(?:daala|daali|daale|chhidka|chhidki|lagaya|lagayi|kiya|karke|"
+    r"used|applied|sprayed|डाला|डाली|छिड़का|लगाया|किया)"
+    r"(?:\s+(?:tha|thi|the|hai|hain|था|थी|थे))?(?!\w)"
+)
+
+
+def _clause_requests_treatment(
+    clause: str,
+    pest_re: re.Pattern[str],
+    has_sentence_pesticide: bool,
+) -> bool:
+    has_question = "?" in clause or bool(_QUESTION_CUE_RE.search(clause))
+    has_advice_verb = bool(_ADVICE_ACTION_RE.search(clause))
+    if _PAST_REPORT_RE.search(clause) and "?" not in clause and not has_advice_verb:
+        return False
+    if not (has_question or has_advice_verb):
+        return False
+    if _TREATMENT_TARGET_RE.search(clause):
+        return True
+    if pest_re.search(clause) and (_DOSE_REGEX.search(clause) or has_advice_verb or "?" in clause):
+        return True
+    if has_sentence_pesticide and (has_advice_verb or bool(_DOSE_REGEX.search(clause))):
+        return True
+    return False
+
+
 def is_treatment_request(text: str) -> bool:
     """Detect whether the farmer is asking for pesticide, dose, or cure advice."""
     data = load_blocklist()
     for pat in data.get("treatment_question_patterns", []):
         if re.search(pat, text, flags=re.IGNORECASE):
             return True
-    low = text.lower()
-    if any(w in low for w in ("dawa", "dawai", "दवा", "दवाई", "pesticide", "fungicide", "insecticide", "spray", "cure", "ilaaj", "ilaj", "treatment", "उपचार", "इलाज")):
-        if any(q in low for q in ("?", "kya", "kaun", "konsi", "kitna", "which", "what", "how", "bata", "बता", "क्या", "कौन", "कितना", "suggest", "recommend", "daal", "daalein")):
-            return True
+
     pest_re = _compile_word_pattern(data["pesticides"])
-    if pest_re.search(text) and (
-        _DOSE_REGEX.search(text)
-        or any(q in low for q in ("?", "kya", "kaun", "kitna", "which", "what", "should", "daal", "daalein", "spray", "chhidk"))
-    ):
-        return True
-    return False
+    has_sentence_pesticide = bool(pest_re.search(text))
+    clauses = [c.strip() for c in re.split(r"[,।]+", text) if c.strip()]
+    if len(clauses) > 1:
+        return any(
+            _clause_requests_treatment(clause, pest_re, has_sentence_pesticide)
+            for clause in clauses
+        )
+    return _clause_requests_treatment(text, pest_re, has_sentence_pesticide)
 
 
 def sanitize_symptom(text: str, lang: str = "hi-IN") -> tuple[str, bool]:

@@ -1,46 +1,41 @@
-# Contract: KisanLog Chat-First Voice & Text Frontend (`apps/web/`)
+# Contract: KisanLog Field Notebook Landing + AI Chat Frontend (`apps/web/`)
 
-## Undefault Design Brief
-1. Subject & Job: KisanLog crop-health intake PWA for farmers (mobile-first outdoor use) and agriculture officers (flagged-first review queue), centered on a chronological voice-and-text chat interface.
-2. The Move: Live conversation thread as the primary spine paired with a real-time 6-field structured ledger (collapsible summary strip on mobile, side rail on desktop).
-3. The Real Thing: Actual farmer voice/text message bubbles (with live partial STT streaming bubble), guarded assistant read-back bubbles with per-message TTS replay, inline outbreak alert cards, and Officer Log tab.
-4. Accent Source: Paddy-leaf green (`#3ddc84`) on deep soil (`#10130e`), harvest amber (`#ffb703`) for updated fields, outbreak crimson (`#ff4d4f`) for escalation alerts.
-5. Type Pair: Native `system-ui` (zero-download Devanagari/Indic/Latin legibility >= 16px) + `ui-monospace` for field keys, STT badges, and rule IDs.
+## Undefault / Field Notebook Design Brief
+1. Subject & Job: KisanLog outdoor crop-health intake PWA for Indian farmers (bright sunlight, low-end Android phones) and agriculture officers (projector-ready triage queue).
+2. The Move: Warm Field Notebook / Krishi Journal (`#FAF7F0` paper base, `#14452F` canopy green, `#C85A17` terracotta recording, `#FEF3C7`/`#92400E` turmeric correction flash, `#FEF2F2`/`#B91C1C` escalation alerts) combining a 3-section hero (with CSS Before->After preview card) and a live 60/40 AI chat + 6-field report split.
+3. The Real Thing: Real conversational turns (right-aligned `#14452F` farmer bubbles with duration tag, left-aligned `#FFFFFF` read-back cards with 44x44px Replay button), live 5-bar `AnalyserNode` waveform + `Wind Filter ON` badge, and real-time strikethrough correction flash (`2 acre` -> `5 acre`).
+4. Accent Source: Canopy leaf green (`#14452F`) paired with terracotta clay (`#C85A17`), turmeric (`#92400E`), and alert crimson (`#B91C1C`) on warm unbleached paper (`#FAF7F0`).
+5. Type Pair: Editorial serif display (`Georgia, 'Times New Roman', serif`) + clean Devanagari/Latin body (`system-ui, 'Noto Sans Devanagari', sans-serif`) + tabular numeric mono (`ui-monospace`, `tabular-nums`) — zero external font CDNs to satisfy strict `default-src 'self'` CSP.
 
 ## Purpose
-Replace the static single-turn form appearance of `apps/web/` with a conversational chat thread and sticky voice/text composer while preserving every existing backend API contract (`/api/session/reset`, `/api/turn-text`, `/api/stt-clip`, `/api/tts`, `/api/reports`, `/api/reports/reset`, `/api/metrics`, `/ws/stt`), CSP rules (`script-src 'self'`, `style-src 'self'`), offline SW cache, and security guarantees.
+Deliver the Field Notebook landing + AI chat + mobile thumb-dock frontend overhaul in `apps/web/` while preserving every backend API route, strict CSP (`script-src 'self'`, zero emojis per global rule 0), XSS-safe `textContent` rendering, and existing golden test invariants.
 
 ## Inputs
-- User interactions: Hold-to-speak or Tap-to-speak PTT mic, text chat input submit, quick reply chips (`Haan / Sahi hai`, `Nahi / Correction`, `Repeat`, `New Report`), language selector, Farmer Chat / Officer Log tab switch.
-- Backend responses: `SessionView`, WebSocket messages (`ready`, `fallback`, `partial`, `turn_final`, `state`, `error`), `/api/tts` WAV audio, `/api/reports`, `/api/metrics`.
+- User interactions: Hero `Start Voice Log` CTA, `Officer Dashboard` navigation, language toggle/select, Hold/Tap PTT (`76x76px` circular thumb dock with `touch-action: none` and `setPointerCapture`), 5-bar `AnalyserNode` audio meter, Type/Save Log flanking buttons, quick reply chips, `Alert Agriculture Officer Now` button, mobile `X/6 filled` report drawer toggle.
+- Backend responses: `/api/session/reset`, `/api/turn-text`, `/api/stt-clip`, `/api/tts`, `/api/reports`, `/api/reports/reset`, `/api/metrics`, `/ws/stt`.
 
 ## Outputs
-- Chronological chat thread (`#chat-messages`) showing farmer bubbles, live partial transcription draft bubble, assistant reply bubbles with per-reply TTS play buttons and changed-field delta tags, and inline outbreak escalation warnings.
-- Live 6-field report ledger (`#fields-grid`) synced after every turn and highlighted on `changedFields`.
-- Responsive layout passing at `390x844` mobile (zero horizontal overflow, >=16px body text, thumb-reachable composer) and desktop `1280+`.
+- 3-section Landing/Hero (56px top bar, editorial headline + Hindi subtitle + Before->After CSS preview card, 3-step strip).
+- Desktop `>= 860px` / `>= 1024px`: 60/40 split with live AI chat + PTT dock on left and sticky 6-field report ledger + escalation alert on right.
+- Mobile `360-480px`: sticky 52px sub-header with `X/6 filled` expandable report drawer, fixed bottom thumb dock with centered `76x76px` PTT mic + CSS pulse rings + 5-bar waveform + `Wind Filter ON` badge flanked by `Type` and `Save Log`.
+- Persistent Web Audio (`AudioContext` / `decodeAudioData`) mobile TTS playback fallback alongside `new Audio()` and `speechSynthesis`, plus `turnMissedWsFrames` opening-speech protection and `sessionEpoch` isolation.
 
 ## Behavior cases (input -> expected output)
 | # | Input | Expected output | Notes |
 |---|---|---|---|
-| 1 | Page load / `New Report` | `POST /api/session/reset` clears chat thread to initial assistant greeting bubble with replay button, resets 6 field cards, forces fresh WS reconnect | Previous session bubbles do not bleed into new report |
-| 2 | Farmer sends text turn (`"Mera dhan hai..."`) or quick chip | Right-aligned farmer bubble (`TEXT` badge) appends immediately; typing/thinking indicator appears; left-aligned assistant reply bubble appends with `Play` button and fields update | Works offline from mic denial fallback and disables double-submit while sending if needed |
-| 3 | Farmer holds/taps PTT mic via WS stream | Live partial transcript updates inside a right-aligned draft voice bubble with mic meter; `turn_final` locks it with `STREAM`/`REST` badge; assistant reply bubble appends and auto-plays TTS | Preserves `MIN_RECORD_MS = 400`, `setPointerCapture`, `recordingSeq` abort guard, and `socket === ws` stale guard |
-| 4 | Multi-turn correction (`"Nahi, paanch acre"`) | Chat appends farmer correction bubble + assistant delta-readback bubble listing `Area Affected: 5 acre`; corresponding field card highlights amber | Other unchanged fields remain untouched |
-| 5 | Outbreak escalation (`escalate=true`) | Crimson outbreak alert banner + inline escalation alert card inside chat + flagged report at top of Officer Log tab | Zero pesticide names/doses rendered; all DOM text set via `textContent` (XSS-safe) |
-| 6 | Mobile `390px` viewport | No horizontal scroll (`scrollWidth <= innerWidth`), sticky bottom chat composer reachable by thumb, collapsible/compact 6-field ledger accessible without hiding chat | Respects `prefers-reduced-motion` |
+| 1 | Initial load at `1280x800` and `390x844` | Hero + Before->After preview + 3-step strip + live chat workspace render with `scrollWidth <= innerWidth`, zero JS/CSP errors, zero emojis | `Start Voice Log` scrolls/focuses live chat |
+| 2 | Farmer speaks immediately while `wsReady === false` and WS becomes ready mid-turn | `turnMissedWsFrames` flags opening frames were missed; `stopRecording` cancels incomplete WS stream and posts full `turnPcmChunks` via `/api/stt-clip` | Zero clipped opening words |
+| 3 | Voice correction updates `area_affected` (`2 acre` -> `5 acre`) | Field card flashes `#FEF3C7` and briefly displays `<del>2 acre</del> -> 5 acre` + `Updated` pill; assistant bubble lists delta | Flash respects `prefers-reduced-motion` |
+| 4 | Outbreak escalation triggers | Full-width `#FEF2F2` card with `3px solid #B91C1C` border, solid `#B91C1C` header (`OUTBREAK ESCALATION · PRIORITY`), and 52px `Alert Agriculture Officer Now` CTA | Triggers subtle `navigator.vibrate` haptic if supported |
+| 5 | `New Report` clicked while a previous `/api/turn-text` is in flight | `sessionEpoch` increments; stale response is discarded cleanly without corrupting new chat | Preserves `connectSttSocket(true)` and `suppressInitialGreeting` |
 
 ## Edge cases that must be covered
-- Network error on `/api/turn-text` removes/updates thinking bubble cleanly without breaking future turns.
-- Clicking `Play` on an older assistant bubble in the same session replays that exact `replyId` via `/api/tts?replyId=...&sessionId=...`.
-- CSP compliance: zero inline `<script>` or `onclick=` attributes; zero `innerHTML` with untrusted transcript strings.
-- Existing `test_golden_case10_frontend_reconnect_pointer_guard_and_sw_cache` assertions and `node --check` continue to pass.
-
-## Explicitly out of scope
-- External npm/React/CSS frameworks (vanilla HTML/CSS/JS only per `spec.md` §6.4).
-- Persisting chat transcripts in `localStorage` across sessions (synthetic server state only).
+- Mobile autoplay policy blocking `new Audio().play()`: unlocked `AudioContext` `decodeAudioData` plays `/api/tts` WAV bytes before falling back to `speechSynthesis`.
+- Strict CSP (`default-src 'self'`, `script-src 'self'`): zero external Google Font requests, zero inline scripts/handlers, zero unsafe `innerHTML`.
+- All existing invariants in `test_golden_case10_frontend_reconnect_pointer_guard_and_sw_cache` and `test_golden_case10_chat_ui_contract_csp_and_xss_safety`.
 
 ## Status
 - [x] Drafted
 - [x] Reviewed by a human
 - [x] Implementation matches this contract
-- [x] Verified in headless browser (390px + desktop) and golden tests
+- [x] Verified in headless browser (390px + 1280px) and golden tests

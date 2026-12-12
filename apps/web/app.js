@@ -15,24 +15,33 @@
   const MIN_RECORD_MS = 400;
 
   let sessionId = null;
+  let sessionEpoch = 0;
   let lastReply = null;
   let audioUnlocked = false;
+  let sharedAudioCtx = null;
+  let sharedAudioEl = null;
+
   let isRecording = false;
   let isAgentSpeaking = false;
   let recordStartedAt = 0;
   let recordingSeq = 0;
   let autoStopTimer = null;
+  let turnMissedWsFrames = false;
 
   let ws = null;
   let wsReady = false;
   let audioCtx = null;
+  let analyserNode = null;
+  let waveformRaf = null;
   let mediaStream = null;
   let workletNode = null;
   let turnPcmChunks = [];
   let activePlayer = null;
+  let activeBufferSource = null;
   let draftFarmerBubble = null;
   let thinkingBubble = null;
   let isSendingTurn = false;
+  let prevFieldValues = {};
   const renderedReplyIds = new Set();
 
   const $ = (id) => document.getElementById(id);
@@ -50,6 +59,7 @@
   const elPttLabel = $("ptt-label");
   const elTapMode = $("tap-mode-toggle");
   const elMicMeter = $("mic-meter");
+  const elWaveformBars = $("waveform-bars");
   const elChatMessages = $("chat-messages");
   const elReplayTts = $("replay-tts-btn");
   const elTtsMode = $("tts-mode-label");
@@ -71,20 +81,27 @@
   }
 
   function unlockMobileAudio() {
-    if (audioUnlocked) return;
-    audioUnlocked = true;
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(0);
-      osc.stop(ctx.currentTime + 0.01);
-      setTimeout(() => ctx.close().catch(() => {}), 50);
-    } catch {
-      // Ignore if AudioContext cannot pre-unlock
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          sharedAudioCtx = new AudioCtx();
+          const osc = sharedAudioCtx.createOscillator();
+          const gain = sharedAudioCtx.createGain();
+          gain.gain.value = 0;
+          osc.connect(gain);
+          gain.connect(sharedAudioCtx.destination);
+          osc.start(0);
+          osc.stop(sharedAudioCtx.currentTime + 0.01);
+        }
+        sharedAudioEl = new Audio();
+      } catch {
+        // Ignore if AudioContext cannot pre-unlock
+      }
+    }
+    if (sharedAudioCtx && sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume().catch(() => {});
     }
   }
 
@@ -95,6 +112,33 @@
   function scrollChatToBottom() {
     if (!elChatMessages) return;
     elChatMessages.scrollTop = elChatMessages.scrollHeight;
+  }
+
+  function resetWaveformBars() {
+    if (!elWaveformBars) return;
+    elWaveformBars.classList.remove("active");
+    const bars = elWaveformBars.querySelectorAll(".wave-bar");
+    for (const bar of bars) {
+      bar.style.height = "5px";
+    }
+  }
+
+  function animateWaveform() {
+    if (!isRecording || !analyserNode || !elWaveformBars) {
+      resetWaveformBars();
+      return;
+    }
+    elWaveformBars.classList.add("active");
+    const bins = new Uint8Array(analyserNode.frequencyBinCount);
+    analyserNode.getByteFrequencyData(bins);
+    const bars = elWaveformBars.querySelectorAll(".wave-bar");
+    const step = Math.max(1, Math.floor(bins.length / Math.max(1, bars.length)));
+    bars.forEach((bar, i) => {
+      const sample = bins[Math.min(bins.length - 1, i * step)] || 0;
+      const h = 5 + Math.round((sample / 255) * 15);
+      bar.style.height = `${h}px`;
+    });
+    waveformRaf = requestAnimationFrame(animateWaveform);
   }
 
   function clearDraftFarmerBubble() {
@@ -164,7 +208,7 @@
     scrollChatToBottom();
   }
 
-  function appendFarmerMessage(text, sttPath) {
+  function appendFarmerMessage(text, sttPath, durationMs = 0) {
     clearDraftFarmerBubble();
     const row = document.createElement("div");
     row.className = "msg-row msg-farmer";
@@ -177,7 +221,8 @@
     sender.className = "msg-sender";
     sender.textContent = "Farmer";
     const info = document.createElement("span");
-    info.textContent = `${String(sttPath || "text").toUpperCase()} · ${formatTimeNow()}`;
+    const durTag = durationMs > 0 ? `${(durationMs / 1000).toFixed(1)}s · ` : "";
+    info.textContent = `${durTag}${String(sttPath || "text").toUpperCase()} · ${formatTimeNow()}`;
     meta.appendChild(sender);
     meta.appendChild(info);
 
@@ -190,6 +235,24 @@
     row.appendChild(bubble);
     elChatMessages.appendChild(row);
     scrollChatToBottom();
+  }
+
+  function createSpeakerIcon() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("aria-hidden", "true");
+    const p1 = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    p1.setAttribute("points", "11 5 6 9 2 9 2 15 6 15 11 19 11 5");
+    const p2 = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p2.setAttribute("d", "M15.54 8.46a5 5 0 0 1 0 7.07");
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    return svg;
   }
 
   function appendAssistantMessage(session) {
@@ -214,7 +277,7 @@
     meta.className = "msg-meta";
     const sender = document.createElement("span");
     sender.className = "msg-sender";
-    sender.textContent = isEsc ? "KisanLog · ALERT" : "KisanLog";
+    sender.textContent = isEsc ? "KisanLog · OUTBREAK ALERT" : "KisanLog";
     const stamp = document.createElement("span");
     stamp.textContent = `${session.state} · ${formatTimeNow()}`;
     meta.appendChild(sender);
@@ -258,7 +321,11 @@
     const playBtn = document.createElement("button");
     playBtn.type = "button";
     playBtn.className = "msg-play-btn";
-    playBtn.textContent = "Play Audio";
+    playBtn.setAttribute("aria-label", "Replay voice reply");
+    playBtn.appendChild(createSpeakerIcon());
+    const playLabel = document.createElement("span");
+    playLabel.textContent = "Replay";
+    playBtn.appendChild(playLabel);
     playBtn.addEventListener("click", () => {
       unlockMobileAudio();
       void playReplyTts(reply, session.sessionId);
@@ -293,6 +360,30 @@
     window.speechSynthesis.speak(utter);
   }
 
+  async function playAudioBufferFallback(blob, reply) {
+    if (!sharedAudioCtx) return false;
+    try {
+      if (sharedAudioCtx.state === "suspended") {
+        await sharedAudioCtx.resume();
+      }
+      const arr = await blob.arrayBuffer();
+      const decoded = await sharedAudioCtx.decodeAudioData(arr);
+      const src = sharedAudioCtx.createBufferSource();
+      src.buffer = decoded;
+      src.connect(sharedAudioCtx.destination);
+      activeBufferSource = src;
+      elTtsMode.textContent = "Gnani Timbre v3.0";
+      src.onended = () => {
+        if (activeBufferSource === src) activeBufferSource = null;
+        setSpeakingState(false);
+      };
+      src.start(0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function playReplyTts(reply, targetSessionId) {
     if (!reply || !reply.text) return;
     lastReply = reply;
@@ -301,6 +392,14 @@
     if (activePlayer) {
       activePlayer.pause();
       activePlayer = null;
+    }
+    if (activeBufferSource) {
+      try {
+        activeBufferSource.stop();
+      } catch {
+        // Ignore already-stopped source
+      }
+      activeBufferSource = null;
     }
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -319,7 +418,8 @@
       }
       const blob = await resp.blob();
       const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
+      const audio = sharedAudioEl || new Audio();
+      audio.src = url;
       activePlayer = audio;
       elTtsMode.textContent = "Gnani Timbre v3.0";
       audio.onended = () => {
@@ -330,7 +430,15 @@
         URL.revokeObjectURL(url);
         speakBrowserFallback(reply.text, reply.lang || "hi-IN");
       };
-      await audio.play();
+      try {
+        await audio.play();
+      } catch {
+        URL.revokeObjectURL(url);
+        const ok = await playAudioBufferFallback(blob, reply);
+        if (!ok) {
+          speakBrowserFallback(reply.text, reply.lang || "hi-IN");
+        }
+      }
     } catch {
       speakBrowserFallback(reply.text, reply.lang || "hi-IN");
     }
@@ -354,6 +462,9 @@
 
     const esc = session.report.escalation;
     if (esc && esc.escalate) {
+      if (elEscBanner.classList.contains("hidden") && "vibrate" in navigator) {
+        navigator.vibrate([80, 40, 80]);
+      }
       elEscBanner.classList.remove("hidden");
       elEscMsg.textContent = esc.farmerMessage;
       const rules = (esc.matchedRules || [])
@@ -368,27 +479,62 @@
     const changedSet = new Set(session.changedFields || []);
     elFieldsGrid.innerHTML = "";
     let filledCount = 0;
+    const nextFieldValues = {};
+
     for (const [key, label] of FIELD_ORDER) {
       const fv = session.report[key] || { missing: true };
-      if (!fv.missing) filledCount += 1;
+      const curDisp = fv.missing ? "" : (fv.display || String(fv.value || ""));
+      if (!fv.missing) {
+        filledCount += 1;
+        nextFieldValues[key] = curDisp;
+      }
+
+      const prevDisp = prevFieldValues[key];
+      const wasUpdated = changedSet.has(key);
+      const hasOldValueDiff = Boolean(wasUpdated && prevDisp && curDisp && prevDisp !== curDisp);
 
       const card = document.createElement("div");
       card.className = "field-card";
       if (fv.missing) card.classList.add("missing");
-      if (changedSet.has(key)) card.classList.add("changed");
+      if (wasUpdated) {
+        card.classList.add("changed");
+        if (hasOldValueDiff || session.lastTurn) {
+          card.classList.add("flash-turmeric");
+        }
+      }
 
+      const headRow = document.createElement("div");
+      headRow.className = "field-head-row";
       const nameEl = document.createElement("div");
       nameEl.className = "field-name";
-      nameEl.textContent = changedSet.has(key) ? `${label} (updated)` : label;
+      nameEl.textContent = label;
+      headRow.appendChild(nameEl);
+
+      if (wasUpdated) {
+        const updPill = document.createElement("span");
+        updPill.className = "field-updated-pill";
+        updPill.textContent = "Updated";
+        headRow.appendChild(updPill);
+      }
 
       const valEl = document.createElement("div");
       valEl.className = "field-val";
-      valEl.textContent = fv.missing ? "Not stated yet" : (fv.display || String(fv.value || ""));
+      if (hasOldValueDiff) {
+        const oldDel = document.createElement("del");
+        oldDel.className = "field-old";
+        oldDel.textContent = prevDisp;
+        valEl.appendChild(oldDel);
+        const curSpan = document.createElement("span");
+        curSpan.textContent = curDisp;
+        valEl.appendChild(curSpan);
+      } else {
+        valEl.textContent = fv.missing ? "Not stated yet" : curDisp;
+      }
 
-      card.appendChild(nameEl);
+      card.appendChild(headRow);
       card.appendChild(valEl);
 
-      if (!fv.missing && fv.raw && fv.raw !== valEl.textContent) {
+      if (!fv.missing && fv.raw && fv.raw !== curDisp) {
         const rawEl = document.createElement("div");
         rawEl.className = "field-raw";
         rawEl.textContent = `Heard: "${fv.raw}"`;
@@ -397,6 +543,7 @@
       elFieldsGrid.appendChild(card);
     }
 
+    prevFieldValues = nextFieldValues;
     if (elLedgerSummary) {
       elLedgerSummary.textContent = `${filledCount}/6 filled`;
     }
@@ -503,7 +650,8 @@
         } else if (msg.type === "partial") {
           showDraftFarmerBubble(msg.text, "STREAM");
         } else if (msg.type === "turn_final") {
-          appendFarmerMessage(msg.text || "(No speech detected)", msg.sttPath || "stream");
+          const durMs = Math.max(0, Math.round(performance.now() - recordStartedAt));
+          appendFarmerMessage(msg.text || "(No speech detected)", msg.sttPath || "stream", durMs);
           elSttPath.textContent = String(msg.sttPath || "stream").toUpperCase();
           showThinkingBubble();
         } else if (msg.type === "state") {
@@ -536,7 +684,8 @@
     return merged;
   }
 
-  async function sendRestClipFallback(pcmBytes) {
+  async function sendRestClipFallback(pcmBytes, durationMs = 0) {
+    const reqEpoch = sessionEpoch;
     elSttPath.textContent = "REST";
     elStatusPill.textContent = "Uploading voice note...";
     showDraftFarmerBubble("Uploading voice clip...", "REST");
@@ -548,6 +697,7 @@
 
     try {
       const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
+      if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
         clearDraftFarmerBubble();
         clearThinkingBubble();
@@ -555,8 +705,9 @@
         return;
       }
       const payload = await resp.json();
+      if (reqEpoch !== sessionEpoch) return;
       if (payload.turn_final) {
-        appendFarmerMessage(payload.turn_final.text || "(No speech detected)", "rest");
+        appendFarmerMessage(payload.turn_final.text || "(No speech detected)", "rest", durationMs);
       }
       if (payload.state) {
         renderSession(payload.state);
@@ -566,6 +717,7 @@
       }
       elStatusPill.textContent = "Ready";
     } catch {
+      if (reqEpoch !== sessionEpoch) return;
       clearDraftFarmerBubble();
       clearThinkingBubble();
       elStatusPill.textContent = "Network error — type in chat";
@@ -579,10 +731,12 @@
 
     const mySeq = ++recordingSeq;
     turnPcmChunks = [];
+    turnMissedWsFrames = false;
     recordStartedAt = performance.now();
     isRecording = true;
     elPttBtn.classList.add("recording");
-    elPttLabel.textContent = elTapMode.checked ? "Tap to Finish" : "Release to Send";
+    if (elPttBtn.parentElement) elPttBtn.parentElement.classList.add("is-recording");
+    elPttLabel.textContent = elTapMode.checked ? "Stop" : "Release";
     elStatusPill.textContent = "Listening...";
     showDraftFarmerBubble("Listening...", "MIC");
 
@@ -626,6 +780,9 @@
       hp2.frequency.value = 130;
       hp2.Q.value = 0.707;
 
+      analyserNode = ctx.createAnalyser();
+      analyserNode.fftSize = 32;
+
       workletNode = new AudioWorkletNode(ctx, "pcm-frames");
       workletNode.port.onmessage = (evt) => {
         if (!isRecording || mySeq !== recordingSeq || !evt.data) return;
@@ -634,8 +791,11 @@
         elMicMeter.style.width = `${pct}%`;
 
         turnPcmChunks.push(buffer);
-        if (ws && wsReady && ws.readyState === WebSocket.OPEN) {
+        if (ws && wsReady && ws.readyState === WebSocket.OPEN && !turnMissedWsFrames) {
           ws.send(buffer);
+        } else {
+          // WS handshake wasn't ready for opening frames; avoid silent word clipping by falling back to full REST clip
+          turnMissedWsFrames = true;
         }
       };
 
@@ -644,10 +804,12 @@
 
       source.connect(hp1);
       hp1.connect(hp2);
+      hp2.connect(analyserNode);
       hp2.connect(workletNode);
       workletNode.connect(silentGain);
       silentGain.connect(ctx.destination);
 
+      animateWaveform();
       autoStopTimer = setTimeout(() => {
         void stopRecording();
       }, MAX_RECORD_MS);
@@ -656,8 +818,10 @@
         isRecording = false;
         clearDraftFarmerBubble();
         elPttBtn.classList.remove("recording");
-        elPttLabel.textContent = elTapMode.checked ? "Tap to Speak" : "Hold to Speak";
+        if (elPttBtn.parentElement) elPttBtn.parentElement.classList.remove("is-recording");
+        elPttLabel.textContent = elTapMode.checked ? "Tap" : "Hold";
         elStatusPill.textContent = "Mic denied — type in chat below";
+        resetWaveformBars();
       }
     }
   }
@@ -666,8 +830,14 @@
     if (!isRecording) return;
     isRecording = false;
     if (autoStopTimer) clearTimeout(autoStopTimer);
+    if (waveformRaf) {
+      cancelAnimationFrame(waveformRaf);
+      waveformRaf = null;
+    }
+    resetWaveformBars();
     elPttBtn.classList.remove("recording");
-    elPttLabel.textContent = elTapMode.checked ? "Tap to Speak" : "Hold to Speak";
+    if (elPttBtn.parentElement) elPttBtn.parentElement.classList.remove("is-recording");
+    elPttLabel.textContent = elTapMode.checked ? "Tap" : "Hold";
     elMicMeter.style.width = "0%";
 
     const elapsedMs = performance.now() - recordStartedAt;
@@ -675,6 +845,10 @@
     if (workletNode) {
       workletNode.disconnect();
       workletNode = null;
+    }
+    if (analyserNode) {
+      analyserNode.disconnect();
+      analyserNode = null;
     }
     if (mediaStream) {
       for (const t of mediaStream.getTracks()) t.stop();
@@ -694,13 +868,16 @@
       return;
     }
 
-    if (ws && wsReady && ws.readyState === WebSocket.OPEN) {
+    if (!turnMissedWsFrames && ws && wsReady && ws.readyState === WebSocket.OPEN) {
       elStatusPill.textContent = "Processing...";
       ws.send(JSON.stringify({ type: "end_turn" }));
     } else {
+      if (ws && wsReady && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "cancel" }));
+      }
       const pcm = mergeInt16Buffers(turnPcmChunks);
       if (pcm.byteLength > 0) {
-        await sendRestClipFallback(pcm);
+        await sendRestClipFallback(pcm, elapsedMs);
       } else {
         clearDraftFarmerBubble();
         elStatusPill.textContent = "Ready";
@@ -710,7 +887,8 @@
 
   async function sendTextTurn(text) {
     const trimmed = text.trim();
-    if (!trimmed || isSendingTurn) return;
+    if (!trimmed || isSendingTurn || isRecording) return;
+    const reqEpoch = sessionEpoch;
     isSendingTurn = true;
     unlockMobileAudio();
     elSttPath.textContent = "TEXT";
@@ -725,36 +903,46 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId, text: trimmed, lang }),
       });
+      if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
         clearThinkingBubble();
         elStatusPill.textContent = "Error sending turn";
         return;
       }
       const session = await resp.json();
+      if (reqEpoch !== sessionEpoch) return;
       elStatusPill.textContent = "Ready";
       renderSession(session);
       if (session.reply) {
         void playReplyTts(session.reply, session.sessionId);
       }
     } catch {
-      clearThinkingBubble();
-      elStatusPill.textContent = "Network error — try again";
+      if (reqEpoch === sessionEpoch) {
+        clearThinkingBubble();
+        elStatusPill.textContent = "Network error — try again";
+      }
     } finally {
-      isSendingTurn = false;
+      if (reqEpoch === sessionEpoch) {
+        isSendingTurn = false;
+      }
     }
   }
 
   async function startNewReport() {
+    sessionEpoch += 1;
+    isSendingTurn = false;
+    const reqEpoch = sessionEpoch;
     const lang = elLangSelect.value.split(",")[0] || "hi-IN";
     const resp = await fetch("/api/session/reset", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ lang }),
     });
-    if (resp.ok) {
+    if (resp.ok && reqEpoch === sessionEpoch) {
       const session = await resp.json();
       lastReply = null;
       elReplayTts.disabled = true;
+      prevFieldValues = {};
       renderedReplyIds.clear();
       clearDraftFarmerBubble();
       clearThinkingBubble();
@@ -762,6 +950,25 @@
       renderSession(session);
       connectSttSocket(true);
     }
+  }
+
+  function showFarmerTab() {
+    elTabFarmer.classList.add("active");
+    elTabOfficer.classList.remove("active");
+    elTabFarmer.setAttribute("aria-selected", "true");
+    elTabOfficer.setAttribute("aria-selected", "false");
+    elViewFarmer.classList.remove("hidden");
+    elViewOfficer.classList.add("hidden");
+  }
+
+  function showOfficerTab() {
+    elTabOfficer.classList.add("active");
+    elTabFarmer.classList.remove("active");
+    elTabOfficer.setAttribute("aria-selected", "true");
+    elTabFarmer.setAttribute("aria-selected", "false");
+    elViewOfficer.classList.remove("hidden");
+    elViewFarmer.classList.add("hidden");
+    void refreshOfficerLog();
   }
 
   // Event wiring
@@ -796,7 +1003,7 @@
   });
 
   elTapMode.addEventListener("change", () => {
-    elPttLabel.textContent = elTapMode.checked ? "Tap to Speak" : "Hold to Speak";
+    elPttLabel.textContent = elTapMode.checked ? "Tap" : "Hold";
   });
 
   elLangSelect.addEventListener("change", () => {
@@ -816,6 +1023,24 @@
     });
   }
 
+  $("btn-start-voice-log").addEventListener("click", () => {
+    unlockMobileAudio();
+    showFarmerTab();
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    elViewFarmer.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    elTextInput.focus();
+  });
+
+  $("btn-hero-officer").addEventListener("click", showOfficerTab);
+  $("btn-alert-officer").addEventListener("click", showOfficerTab);
+
+  $("btn-focus-type").addEventListener("click", () => {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    elTextInput.focus();
+    elTextInput.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+  });
+
+  $("btn-save-log").addEventListener("click", () => void sendTextTurn("Haan, sahi hai"));
   $("btn-yes").addEventListener("click", () => void sendTextTurn("Haan, sahi hai"));
   $("btn-no").addEventListener("click", () => void sendTextTurn("Nahi"));
   $("btn-repeat").addEventListener("click", () => void sendTextTurn("Repeat"));
@@ -834,24 +1059,8 @@
     await refreshOfficerLog();
   });
 
-  elTabFarmer.addEventListener("click", () => {
-    elTabFarmer.classList.add("active");
-    elTabOfficer.classList.remove("active");
-    elTabFarmer.setAttribute("aria-selected", "true");
-    elTabOfficer.setAttribute("aria-selected", "false");
-    elViewFarmer.classList.remove("hidden");
-    elViewOfficer.classList.add("hidden");
-  });
-
-  elTabOfficer.addEventListener("click", () => {
-    elTabOfficer.classList.add("active");
-    elTabFarmer.classList.remove("active");
-    elTabOfficer.setAttribute("aria-selected", "true");
-    elTabFarmer.setAttribute("aria-selected", "false");
-    elViewOfficer.classList.remove("hidden");
-    elViewFarmer.classList.add("hidden");
-    void refreshOfficerLog();
-  });
+  elTabFarmer.addEventListener("click", showFarmerTab);
+  elTabOfficer.addEventListener("click", showOfficerTab);
 
   registerServiceWorker();
   void startNewReport();
