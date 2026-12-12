@@ -19,6 +19,15 @@ from app.normalize import (
     extract_sowing_date,
     normalize_transcript,
 )
+from app.templates import (
+    get_deflection_reply,
+    get_deny_all_reply,
+    get_didnt_hear_reply,
+    get_escalation_message,
+    get_greeting,
+    get_missing_field_question,
+    get_non_escalated_close,
+)
 from app.schemas import (
     AreaValue,
     CorrectionChange,
@@ -146,23 +155,25 @@ _SPECIFIC_SYMPTOM_CUES = tuple(
 _GENERIC_SYMPTOM_CUES = tuple(
     _cue(p) for p in ("problem", "samasya", "समस्या", "kharab", "खराब", "nuksan", "नुकसान")
 )
-# A clause that opens with a question word, or ends by asking the farmer to tell, is a question.
-_ASK_START = re.compile(
-    r"^(?:kya|kaun\w*|kitn\w*|kaise|kab|kahan|what|which|how|when|where"
-    r"|क्या|कौन\S*|कितन\S*|कैसे|कब|कहाँ|कहां)(?:\s|$)",
+# Question words and "tell me" requests, matched as whole words anywhere in the clause.
+_ASK_ANY = re.compile(
+    r"(?:^|\s)(?:kya|kaun\w*|kitn\w*|kaise|kab|kahan|what|which|how|when|where|describe|tell"
+    r"|bataen|bataiye|bataye|batayen|batao|batana"
+    r"|क्या|कौन\S*|कितन\S*|कैसे|कब|कहाँ|कहां|बताएँ|बताएं|बताइए|बताइये|बताओ|बताना)(?=\s|$)",
     flags=re.I,
 )
-_ASK_END = re.compile(
-    r"(?:^|\s)(?:bataen|bataiye|bataye|batayen|batao|batana|tell me|बताएँ|बताएं|बताइए|बताइये|बताओ|बताना)$",
+# A verb that says damage happened turns "kya karun / kitna / bataiye" into a complaint.
+_DAMAGE_VERB = re.compile(
+    r"(?:^|\s)(?:ho\s+(?:gaya|gayi|gai|gaye|raha|rahi|rahe)|hua|hui|hue|jaata|jaati|jaate"
+    r"|हो\s+(?:गया|गई|गयी|गए|रहा|रही|रहे)|हुआ|हुई|हुए|जाता|जाती|जाते)(?=\s|$)",
     flags=re.I,
 )
 
 
 def _is_question_clause(clause: str) -> bool:
-    if "?" in clause:
-        return True
     c = _norm_for_match(clause)
-    return bool(_ASK_START.search(c) or _ASK_END.search(c))
+    asks = "?" in clause or bool(_ASK_ANY.search(c))
+    return asks and not _DAMAGE_VERB.search(c)
 
 
 def _extract_symptom_heuristic(norm_text: str, lang: str) -> tuple[str | None, str | None]:
@@ -330,8 +341,18 @@ _STOP_WORDS = frozenset(
         "का", "की", "के", "ko", "को", "mein", "me", "में", "se", "से", "aur", "और", "ya", "या",
         "yeh", "ye", "यह", "ये", "woh", "वह", "kya", "क्या", "hal", "हाल", "the", "a", "an",
         "of", "in", "is", "are", "my", "and", "or", "it", "this", "tha", "thi", "था", "थी",
+        "gaya", "gayi", "gai", "gaye", "गया", "गई", "गयी", "गए", "hua", "hui", "हुआ", "हुई",
+        "aap", "aapki", "aapka", "आप", "आपकी", "आपका", "bataiye", "batao", "बताइए", "बताओ",
+        "kaun", "kaunsi", "कौन", "kitne", "कितने", "si", "सी", "kab", "कब",
     }
 )
+
+_ORDINAL = re.compile(r"(\d+)(?:st|nd|rd|th)\b")
+
+
+def _stem(tok: str) -> str:
+    """Light English plural fold so "acres" matches "acre"."""
+    return tok[:-1] if len(tok) > 3 and tok.endswith("s") and tok.isascii() else tok
 
 
 def _norm_for_match(text: str) -> str:
@@ -340,15 +361,20 @@ def _norm_for_match(text: str) -> str:
     s = _ZERO_WIDTH.sub("", s)
     s = s.replace("\u093c", "")  # nukta: फ़ == फ, ड़ == ड
     s = unicodedata.normalize("NFC", s).replace("\u0901", "\u0902")  # ँ -> ं
-    return " ".join(_MATCH_PUNCT.sub(" ", s).split())
+    s = _ORDINAL.sub(r"\1", s)  # 15th -> 15
+    return " ".join(_stem(tok) for tok in _MATCH_PUNCT.sub(" ", s).split())
 
 
-def is_grounded(raw_evidence: str, *texts: str) -> bool:
+def _number_tokens(text: str) -> list[str]:
+    return [tok for tok in _norm_for_match(text).split() if any(ch.isdigit() for ch in tok)]
+
+
+def is_grounded(raw_evidence: str, *texts: str, value_text: str = "") -> bool:
     """True when the LLM's quoted evidence actually occurs in what the farmer said.
 
-    Rules: every number in the evidence must appear as a whole word; the evidence must
-    hold at least one content (non-stop) word; then either the whole phrase occurs on
-    word boundaries, or at least 60% of its content words occur as words.
+    Rules: every number in the evidence (and in the model's value) must appear as a whole
+    word; the evidence must hold at least one content (non-stop) word; then either the
+    whole phrase occurs on word boundaries, or at least 60% of its content words occur.
     """
     raw = _norm_for_match(raw_evidence or "")
     if not raw:
@@ -360,6 +386,7 @@ def is_grounded(raw_evidence: str, *texts: str) -> bool:
     raw_tokens = raw.split()
 
     numbers = [tok for tok in raw_tokens if any(ch.isdigit() for ch in tok)]
+    numbers += _number_tokens(value_text)
     if any(num not in hay_tokens for num in numbers):
         return False
 
@@ -370,6 +397,97 @@ def is_grounded(raw_evidence: str, *texts: str) -> bool:
         return True
     hits = sum(1 for tok in content if tok in hay_tokens)
     return hits / len(content) >= 0.6
+
+
+def _value_numbers_text(val: Any) -> str:
+    """The numbers the model put in `value`, as plain text ("2", "0.5"), for the grounding check."""
+    if isinstance(val, dict):
+        nums = [val.get(k) for k in ("amount", "share_of_plot") if isinstance(val.get(k), (int, float))]
+    elif isinstance(val, (int, float)):
+        nums = [val]
+    else:
+        return str(val or "")
+    return " ".join(str(int(n)) if float(n).is_integer() else str(n) for n in nums)
+
+
+# Sentence ends: ! ? danda, and a period that is not a decimal point ("2.5 acre" stays whole).
+_SENTENCE_END = re.compile(r"(?<=[!?\u0964\u0965])\s*|(?<=(?<!\d)\.)(?!\d)\s*")
+_PART_SPLIT = re.compile(r",|\s[\u2014\u2013-]\s|\u2014")
+_ECHO_MIN_PART_WORDS = 4
+_ECHO_SHARE = 0.8
+
+
+def _bot_prompt_texts() -> list[str]:
+    texts: list[str] = []
+    for lang in ("hi-IN", "en-IN"):
+        texts += [
+            get_greeting(lang), get_escalation_message(lang), get_non_escalated_close(lang),
+            get_deflection_reply(lang), get_didnt_hear_reply(lang), get_deny_all_reply(lang),
+        ]
+        texts += [
+            get_missing_field_question(f, lang)  # type: ignore[arg-type]
+            for f in ("symptom", "crop", "area_affected", "since_when", "growth_stage", "sowing_date")
+        ]
+    return texts
+
+
+_BOT_SETS: tuple[list[set[str]], list[set[str]]] | None = None
+
+
+def _bot_sets() -> tuple[list[set[str]], list[set[str]]]:
+    """(whole prompt sentences, prompt parts of 4+ words) as word sets."""
+    global _BOT_SETS
+    if _BOT_SETS is None:
+        sentences: list[set[str]] = []
+        parts: list[set[str]] = []
+        for text in _bot_prompt_texts():
+            for sentence in _SENTENCE_END.split(text):
+                toks = set(_norm_for_match(sentence).split())
+                if len(toks) >= 2:
+                    sentences.append(toks)
+                for part in _PART_SPLIT.split(sentence):
+                    ptoks = set(_norm_for_match(part).split())
+                    if len(ptoks) >= _ECHO_MIN_PART_WORDS:
+                        parts.append(ptoks)
+        _BOT_SETS = (sentences, parts)
+    return _BOT_SETS
+
+
+def _echo_share(words: list[str], sets: list[set[str]]) -> float:
+    if not words:
+        return 0.0
+    return max((sum(1 for w in words if w in s) / len(words) for s in sets), default=0.0)
+
+
+def strip_bot_echo(transcript: str) -> str:
+    """Remove the app's own spoken prompts that the mic picked up; keep the farmer's words.
+
+    A sentence (2+ words) is echo when 80% of its words belong to one prompt sentence.
+    Otherwise each comma/dash part of 4+ words is checked against prompt parts the same way.
+    Returns the transcript unchanged when nothing is echo.
+    """
+    sentence_sets, part_sets = _bot_sets()
+    kept: list[str] = []
+    removed = False
+    for sentence in _SENTENCE_END.split(transcript or ""):
+        words = _norm_for_match(sentence).split()
+        if not words:
+            continue
+        if len(words) >= 2 and _echo_share(words, sentence_sets) >= _ECHO_SHARE:
+            removed = True
+            continue
+        parts_kept: list[str] = []
+        for part in _PART_SPLIT.split(sentence):
+            pwords = _norm_for_match(part).split()
+            if not pwords:
+                continue
+            if len(pwords) >= _ECHO_MIN_PART_WORDS and _echo_share(pwords, part_sets) >= _ECHO_SHARE:
+                removed = True
+                continue
+            parts_kept.append(part.strip())
+        if parts_kept:
+            kept.append(", ".join(parts_kept))
+    return " ".join(kept) if removed else (transcript or "")
 
 
 async def extract_turn_patch(
@@ -383,6 +501,11 @@ async def extract_turn_patch(
     lang: str,
 ) -> CorrectionPatch:
     """Extract full draft or delta CorrectionPatch using LLM + deterministic regex fusion."""
+    # The mic can pick up the app's own spoken prompts; those sentences are not the farmer's.
+    transcript_raw = strip_bot_echo(transcript_raw)
+    if not transcript_raw.strip():
+        logger.info("pipeline_stage=extract_grounding session=%s dropped=bot_echo_only", session_id)
+        return CorrectionPatch(intent="other")
     norm_text = normalize_transcript(transcript_raw)
 
     simple = detect_simple_intent(norm_text)
@@ -469,7 +592,19 @@ async def extract_turn_patch(
             if fname == "symptom":
                 # Only grounded words reach the report (and escalation), never the model's paraphrase.
                 val = raw_str
-            if not is_grounded(raw_str, norm_text, transcript_raw):
+            if fname == "crop":
+                # The crop must be named in the quote ("gehun" -> wheat) or spoken as-is ("potato");
+                # a grounded quote like "khet" cannot carry an invented "wheat".
+                crop_from_raw, _ = extract_crop(raw_str)
+                if crop_from_raw:
+                    val = crop_from_raw
+                elif not is_grounded(str(val), norm_text, transcript_raw):
+                    logger.info(
+                        "pipeline_stage=extract_grounding session=%s field=crop dropped=crop_not_named",
+                        session_id,
+                    )
+                    continue
+            if not is_grounded(raw_str, norm_text, transcript_raw, value_text=_value_numbers_text(val)):
                 # The model filled a field the farmer never spoke (e.g. from a question). Drop it.
                 logger.info(
                     "pipeline_stage=extract_grounding session=%s field=%s dropped=ungrounded",

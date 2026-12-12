@@ -34,6 +34,12 @@ Define expected input-output behavior for fixing verified bugs across the AWS Be
 | 18 | Raw `"मूंग"` vs transcript `"मूँग"` (also nukta and zero-width differences) | Crop kept | NFD, strip nukta and ZWJ/ZWNJ, NFC, fold chandrabindu to anusvara before matching |
 | 19 | `"Which part of the whole field has a problem?"`, `"kya yeh galat hai ya sahi samasya hai?"` | No heuristic symptom | Latin cues start on a word boundary; `gal` / `गल` do not match `galat` / `गलत` |
 | 20 | Question-only turn; LLM escalation vote E1 quoting `"पूरी फसल में पीलापन"` (not said) | No escalation; a vote quoting real words still escalates | LLM escalation vote is dropped when its non-empty evidence is not grounded in the turns |
+| 21 | The app's own prompts picked up by the mic (greeting hi/en, field questions with or without `?`, escalation message, growth-stage question) | No field from those sentences | `strip_bot_echo` removes a sentence (or a 4+ word part) when 80% of its words belong to one prompt; transcript unchanged otherwise |
+| 22 | `"kitna nuksan ho gaya fasal ko"`, `"meri fasal kharab ho gayi hai bataiye"` | Heuristic symptom kept | Ask words anywhere make a generic-cue clause a question, unless a damage verb (ho gaya / hua / jaati …) is present |
+| 23 | `"kitne acre mein samasya hai?"` with LLM value `2 acre`, raw `"acre"` | Area dropped | Numbers in the model's value must also occur in the turn |
+| 24 | LLM escalation vote with empty evidence on a question-only turn; translated quote on a turn with a real symptom | First: no escalation. Second: escalates | Vote kept when a symptom is on record or the quote is grounded; Bedrock vote needs a symptom on record |
+| 25 | Raw `"2 acres"` vs `"2 acre"`, `"15th November"` vs `"15 November"` | Grounded | Ordinal suffix and English plural folded |
+| 26 | No crop said; LLM `crop=wheat`, raw `"khet"` | Crop dropped | Crop must be parsed from the quote or spoken as-is |
 | 12 | Past-tense pesticide mention `"Mere dhan mein imidacloprid daala tha, patte peele hain"` | `is_treatment_request` returns `False` (past `"daala"` is not `"daal"` advice request); report extracts `crop="rice"`, sanitizes `"imidacloprid"` -> `"ek cheez"`, and enters `COLLECTING`/`CONFIRMING` | Zero pesticide names in outgoing text (`check_outgoing_text` intact) |
 
 ## Edge cases that must be covered

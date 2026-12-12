@@ -209,20 +209,27 @@ class DialogManager:
             else None
         )
         llm_ev = str(llm_dict.get("evidence") or "") if llm_dict else ""
-        # Recall-first still holds, but a model vote must quote something the farmer said.
-        # A quote that is not in any turn is invented (seen live on a question-only turn).
-        raw_turns_text = " . ".join(t.transcriptRaw for t in sess.turns if t.transcriptRaw)
-        if llm_esc and llm_ev and not is_grounded(llm_ev, all_turns_text, raw_turns_text):
-            logger.info(
-                "pipeline_stage=escalation_grounding session=%s dropped=llm_vote_ungrounded_evidence",
-                sess.session_id,
-            )
-            llm_esc = False
-            llm_rules = []
-            llm_ev = ""
-
         br_esc = bool(bedrock_dict.get("escalate")) if bedrock_dict else False
         br_rules = [str(r) for r in (bedrock_dict.get("ruleIds") or [])] if bedrock_dict else []
+
+        # Recall-first still holds: a model vote counts when the farmer has described a symptom,
+        # even if the model paraphrased its quote. With no symptom on record the vote must quote
+        # the farmer's own words; otherwise it is invented (seen live on a question-only turn).
+        # Rule and guard escalation are never touched here.
+        raw_turns_text = " . ".join(t.transcriptRaw for t in sess.turns if t.transcriptRaw)
+        has_symptom = not sess.report.symptom.missing
+        if llm_esc and not has_symptom and not (llm_ev and is_grounded(llm_ev, all_turns_text, raw_turns_text)):
+            logger.info(
+                "pipeline_stage=escalation_grounding session=%s dropped=llm_vote_no_symptom_no_quote",
+                sess.session_id,
+            )
+            llm_esc, llm_rules, llm_ev, llm_conf = False, [], "", None
+        if br_esc and not has_symptom:
+            logger.info(
+                "pipeline_stage=escalation_grounding session=%s dropped=bedrock_vote_no_symptom",
+                sess.session_id,
+            )
+            br_esc, br_rules = False, []
 
         sess.report.escalation = build_escalation_decision(
             full_text=all_turns_text,

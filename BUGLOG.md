@@ -104,6 +104,14 @@ resolved — it's just hidden until the next rewrite.
 - **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — cases 15-20 (`test_golden_case15_…` to `test_golden_case20_…`)
 - **Status:** fixed (107/107 tests; real-model probe: greeting question → nothing and no flag; Hindi/Hinglish answers still fill fields; real whole-field report still flags)
 
+## 2026-12-12 — Grounding re-review findings (second adversarial pass on PR #3)
+- **Symptom:** The bot greeting and field questions without `?` filled `symptom` through the heuristic; "kitna nuksan ho gaya" lost its symptom; a number only in the model's value survived; an evidence-less LLM vote still flagged a question; a translated quote dropped a real vote; "2 acres"/"15th" failed to ground; live, a turn with no crop got `crop=wheat` quoting "khet".
+- **Root cause:** Ask detection only at clause start/end; no damage-verb exception; value numbers unchecked; vote rule keyed on the quote alone; no plural/ordinal folding; crop value taken from the model even when the quote named no crop; no removal of the app's own prompts from the transcript.
+- **Stage/module:** `apps/api/app/extract.py` (`strip_bot_echo`, `_is_question_clause`, `is_grounded`, crop check), `apps/api/app/dialog.py` (vote rule)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — cases 21-26 (case 26 shown failing on 8035b6f)
+- **Status:** fixed (124/124 tests; real-model probe of 8 turns: echoes fill nothing, real answers keep their fields, no invented crop)
+- **Known, not fixed:** an unlisted pesticide brand in the farmer's own symptom words is read back (blocklist has 73 terms); "paanch nahi, chhe acre" keeps the first number.
+
 ## 2026-12-12 — Frontend v2 review minors M1-M10
 - **Symptom:** Held Enter toggled recording (M1); a stale press stopped the next press's mic (M2); a 350-700 ms press before the mic was live did nothing (M3); a non-JSON 200 on reset hung on "Connecting…" (M4); leaving chat or hiding the app sent half a sentence and played the reply elsewhere (M5); a reply played over a live mic and removed its bubble (M6); browser speech could leave "speaking" stuck and blob URLs leaked (M7); every capture error said "mic blocked" (M8); first Safari press could stay suspended (M9); second finger stopped recording, no timeout on a hung permission prompt, raw upstream errors in the status line (M10).
 - **Root cause:** See `work/adversarial-frontend-v2.md` for each sequence.
