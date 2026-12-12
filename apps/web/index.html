@@ -183,6 +183,12 @@
           </button>
 
           <div class="quick-actions" aria-label="Quick replies">
+            <button id="btn-live-call" type="button" class="chip chip-call">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
+              </svg>
+              Live call
+            </button>
             <button id="btn-yes" type="button" class="chip">Haan, sahi hai</button>
             <button id="btn-no" type="button" class="chip">Nahi</button>
             <button id="btn-repeat" type="button" class="chip">Repeat</button>
@@ -240,6 +246,68 @@
           <p id="ptt-label" class="ptt-hint">Hold or tap to speak</p>
         </div>
       </div>
+    </main>
+
+    <!-- View 2b: hands-free live call -->
+    <main id="view-call" class="view view-call" hidden aria-label="Live call">
+      <div class="call-wrap">
+        <header class="call-top">
+          <span class="call-live"><span class="call-dot" aria-hidden="true"></span><span id="call-timer">00:00</span></span>
+          <span class="call-top-right">
+            <button id="call-fields-pill" type="button" class="fields-pill" aria-controls="call-sheet" aria-expanded="false">
+              <span id="call-fields-count">0/6 fields</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </button>
+            <button id="call-use-ptt" type="button" class="fields-pill">Use PTT</button>
+          </span>
+        </header>
+
+        <div class="call-center">
+          <button id="call-orb" type="button" class="orb" data-state="listening" aria-describedby="call-state">
+            <span class="orb-ring orb-ring-a" aria-hidden="true"></span>
+            <span class="orb-ring orb-ring-b" aria-hidden="true"></span>
+            <span class="orb-core" aria-hidden="true"></span>
+            <span class="sr-only">Voice state</span>
+          </button>
+          <p id="call-state" class="call-state" role="status">Listening…</p>
+          <p id="call-hint" class="call-hint">&nbsp;</p>
+        </div>
+
+        <div class="call-caption-zone">
+          <div class="call-flag-slot">
+            <p id="call-alert" class="call-alert" role="alert" hidden>Possible outbreak — contact agriculture officer now</p>
+            <p id="call-delta" class="call-delta" hidden></p>
+          </div>
+          <p id="call-caption" class="call-caption" aria-live="polite"></p>
+        </div>
+
+        <nav class="call-dock" aria-label="Call controls">
+          <button id="call-mute" type="button" class="call-btn" aria-pressed="false" aria-label="Mute mic">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><line x1="12" y1="17" x2="12" y2="22" />
+              <line class="mute-slash" x1="3" y1="3" x2="21" y2="21" />
+            </svg>
+          </button>
+          <button id="call-end" type="button" class="call-btn call-end" aria-label="End call">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M3.5 14.5c4.7-4.2 12.3-4.2 17 0l-2.2 2.6-3.3-1.6v-2.6a12 12 0 0 0-6 0v2.6l-3.3 1.6z" />
+            </svg>
+          </button>
+          <button id="call-report" type="button" class="call-btn" aria-controls="call-sheet" aria-expanded="false" aria-label="Show crop report">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+
+      <div id="call-backdrop" class="call-backdrop" hidden></div>
+      <section id="call-sheet" class="call-sheet" aria-label="Crop report" hidden>
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <h2 class="report-title">Crop report · <span id="call-report-count">0</span> of 6</h2>
+        <div id="call-fields-grid" class="fields-grid"></div>
+      </section>
     </main>
 
     <!-- View 3: officer -->
