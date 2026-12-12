@@ -210,6 +210,7 @@
     elLedgerToggle.hidden = view !== "chat";
     document.body.classList.toggle("in-chat", view === "chat");
     document.body.classList.toggle("in-officer", view === "officer");
+    document.body.classList.toggle("in-home", view === "home");
     if (view !== "chat") {
       cancelRecording();
       stopPlayback();
@@ -1406,6 +1407,14 @@
   });
 
   $("btn-hero-officer").addEventListener("click", () => goTo("officer"));
+
+  const elReplay = $("replay");
+  const elReplayToggle = $("replay-toggle");
+  elReplayToggle.addEventListener("click", () => {
+    const paused = elReplay.classList.toggle("is-paused");
+    elReplayToggle.setAttribute("aria-pressed", String(paused));
+    elReplayToggle.textContent = paused ? "Play replay" : "Pause replay";
+  });
   elTabOfficer.addEventListener("click", () => goTo("officer"));
   $("btn-alert-officer").addEventListener("click", () => goTo("officer"));
   elAlertPin.addEventListener("click", () => {

@@ -68,14 +68,34 @@
 
     <!-- View 1: landing -->
     <main id="landing-hero" class="view view-hero">
-      <div class="column">
-        <p class="eyebrow">Voice crop log · Works on any phone</p>
-        <h1 class="hero-title">Speak from the field. Log crop problems in 20&nbsp;seconds.</h1>
-        <p class="hero-hindi" lang="hi">खेत से बोलकर फसल की परेशानी दर्ज करें — कोई लंबा फॉर्म नहीं।</p>
-        <p class="hero-sub">
-          Talk in Hindi, Hinglish, or English. KisanLog fills the six-point crop report as you speak,
-          lets you correct any detail by voice, and alerts the local officer if signs point to an outbreak.
-        </p>
+      <svg class="hero-contours" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="#E4DEC9" stroke-width="1.5">
+          <path d="M-20 90 C180 40 330 140 520 95 S860 30 1220 110" />
+          <path d="M-20 150 C170 100 340 205 530 160 S870 95 1220 175" />
+          <path d="M-20 215 C160 165 350 270 540 225 S880 160 1220 240" />
+          <path d="M-20 280 C150 230 360 335 550 290 S890 225 1220 305" />
+          <path d="M-20 345 C140 295 370 400 560 355 S900 290 1220 370" />
+          <path d="M-20 410 C130 360 380 465 570 420 S910 355 1220 435" />
+          <path d="M-20 475 C120 425 390 530 580 485 S920 420 1220 500" />
+          <path d="M-20 540 C110 490 400 595 590 550 S930 485 1220 565" />
+          <path d="M-20 605 C100 555 410 660 600 615 S940 550 1220 630" />
+          <path d="M760 40 C840 70 900 60 960 30" />
+          <path d="M740 70 C830 110 910 100 990 55" />
+        </g>
+      </svg>
+
+      <div class="hero-wrap">
+        <div class="hero-copy">
+          <p class="eyebrow-pill">Built for outdoor fields · Works on any phone browser</p>
+          <h1 class="hero-title">
+            Speak from the field. Log crop health
+            <em class="hero-accent">in <span class="underlined">20&nbsp;seconds.<svg class="hand-underline" viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M3 9 C45 3 95 3 140 7 S185 11 197 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></span></em>
+          </h1>
+          <p class="hero-hindi" lang="hi">खेत से बोलकर फसल की परेशानी दर्ज करें — कोई लंबा फॉर्म नहीं।</p>
+          <p class="hero-sub">
+            Talk in Hindi, Hinglish, or English. KisanLog fills the six-point crop report as you speak,
+            lets you fix any detail by voice, and flags the report for the local officer when the signs match a known outbreak pattern.
+          </p>
 
         <div class="hero-actions">
           <button id="btn-start-voice-log" type="button" class="btn btn-primary">
@@ -86,19 +106,46 @@
             </svg>
             Start voice log
           </button>
-          <button id="btn-hero-officer" type="button" class="btn btn-secondary">Open officer dashboard</button>
+          <button id="btn-hero-officer" type="button" class="btn btn-secondary">Officer dashboard</button>
+        </div>
         </div>
 
-        <figure class="example-card" aria-label="Example of a voice correction">
-          <figcaption class="example-label">Example</figcaption>
-          <p class="bubble bubble-farmer example-bubble">"Dhaan mein peele dhabbe hain, 2 acre... nahi, paanch acre."</p>
-          <ul class="example-chips">
-            <li><span>Crop</span> Paddy</li>
-            <li><span>Symptom</span> Yellow spots</li>
-            <li class="chip-updated"><span>Area</span> <del>2 acres</del> 5 acres <em class="updated-pill">Updated</em></li>
-          </ul>
+        <figure id="replay" class="replay" aria-label="Example replay: a farmer reports yellow paddy, corrects the area from 2 to 5 acres, and the report is flagged as a possible outbreak">
+          <div class="replay-card" aria-hidden="true">
+            <div class="replay-top">
+              <span class="replay-tag">Field replay · example</span>
+              <span class="replay-chip">130 Hz wind filter</span>
+              <span class="replay-wave"><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+
+            <p class="replay-bubble rb-1">"Dhaan ke poore khet mein patte peele, do hafte se, 2 acre…"</p>
+            <p class="replay-bubble rb-2">"Nahi, paanch acre."</p>
+
+            <dl class="replay-grid">
+              <div class="rg-cell rg-crop"><dt>Crop</dt><dd>Paddy</dd></div>
+              <div class="rg-cell rg-sym"><dt>Symptom</dt><dd>Whole-plot yellowing</dd></div>
+              <div class="rg-cell rg-since"><dt>Since when</dt><dd>2 weeks</dd></div>
+              <div class="rg-cell rg-area">
+                <dt>Area</dt>
+                <dd>
+                  <span class="area-old">2 acres</span>
+                  <span class="area-new">5 acres <em class="updated-pill">Updated</em></span>
+                </dd>
+              </div>
+            </dl>
+
+            <p class="replay-alert">Possible outbreak · Report flagged for officer</p>
+          </div>
+          <button id="replay-toggle" type="button" class="replay-toggle" aria-pressed="false">Pause replay</button>
         </figure>
       </div>
+
+      <ul class="proof-strip" aria-label="What is built in">
+        <li><strong>Hindi · Hinglish · EN</strong><span>plus 8 more Indian languages</span></li>
+        <li><strong>130 Hz wind filter</strong><span>two high-pass stages on the mic</span></li>
+        <li><strong>TNAU &amp; FAO outbreak rules</strong><span>each flag cites its source</span></li>
+        <li><strong>Zero pesticide advice</strong><span>blocked before any reply is spoken</span></li>
+      </ul>
     </main>
 
     <!-- View 2: chat -->
