@@ -40,6 +40,12 @@ Define expected input-output behavior for fixing verified bugs across the AWS Be
 | 24 | LLM escalation vote with empty evidence on a question-only turn; translated quote on a turn with a real symptom | First: no escalation. Second: escalates | Vote kept when a symptom is on record or the quote is grounded; Bedrock vote needs a symptom on record |
 | 25 | Raw `"2 acres"` vs `"2 acre"`, `"15th November"` vs `"15 November"` | Grounded | Ordinal suffix and English plural folded |
 | 26 | No crop said; LLM `crop=wheat`, raw `"khet"` | Crop dropped | Crop must be parsed from the quote or spoken as-is |
+| 27 | Short answers to the app's questions (`"2 एकड़ में समस्या है"`, `"यह समस्या 3 दिनों से है"`, `"the crop is in tillering stage"`) | Not treated as echo; fields filled | Echo needs every word in one prompt AND >= 90% coverage of it; a sentence with a digit is never echo |
+| 28 | Echo-only turn with an LLM vote quoting the echo | No escalation | Escalation text and vote grounding use the echo-stripped turns |
+| 29 | Crop said in a spelling the lexicon lacks (`ganne`, `चने`, `मूँग`) with the model's English name | Crop kept | A 1-2 word quote with no field/plant-part/unit/symptom/number word counts as a crop name |
+| 30 | `"parson se"` -> 2 days, `"chauthai hissa"` -> 0.25 | Kept | The value-number check is skipped when the quote has a word that carries the amount |
+| 31 | `"fasal kharab hai kya karun"`, `"फसल खराब हो चुकी है क्या करूं"`, `"my crop has a problem what should I do"` | Heuristic symptom kept | Help-seeking endings and `ho chuka / aa gaya / lag raha / pad gaya` count as a complaint |
+| 32 | Symptom already on record; next answer `"2 एकड़ में समस्या है"` | Symptom unchanged | A generic-only symptom never replaces a described one, outside correction turns |
 | 12 | Past-tense pesticide mention `"Mere dhan mein imidacloprid daala tha, patte peele hain"` | `is_treatment_request` returns `False` (past `"daala"` is not `"daal"` advice request); report extracts `crop="rice"`, sanitizes `"imidacloprid"` -> `"ek cheez"`, and enters `COLLECTING`/`CONFIRMING` | Zero pesticide names in outgoing text (`check_outgoing_text` intact) |
 
 ## Edge cases that must be covered

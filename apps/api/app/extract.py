@@ -164,14 +164,25 @@ _ASK_ANY = re.compile(
 )
 # A verb that says damage happened turns "kya karun / kitna / bataiye" into a complaint.
 _DAMAGE_VERB = re.compile(
-    r"(?:^|\s)(?:ho\s+(?:gaya|gayi|gai|gaye|raha|rahi|rahe)|hua|hui|hue|jaata|jaati|jaate"
-    r"|हो\s+(?:गया|गई|गयी|गए|रहा|रही|रहे)|हुआ|हुई|हुए|जाता|जाती|जाते)(?=\s|$)",
+    r"(?:^|\s)(?:ho\s+(?:gaya|gayi|gai|gaye|raha|rahi|rahe|chuka|chuki|chuke)|hua|hui|hue|jaata|jaati|jaate"
+    r"|aa\s+(?:gaya|gayi|gai|gaye|raha|rahi|rahe)|lag\s+(?:raha|rahi|rahe|gaya|gayi|gaye)|pad\s+(?:gaya|gayi|gaye|gai)"
+    r"|हो\s+(?:गया|गई|गयी|गए|रहा|रही|रहे|चुका|चुकी|चुके)|हुआ|हुई|हुए|जाता|जाती|जाते"
+    r"|आ\s+(?:गया|गई|गयी|गए)|लग\s+(?:रहा|रही|रहे|गया|गई|गए)|पड\s+(?:गया|गई|गयी|गए))(?=\s|$)",
+    flags=re.I,
+)
+# "What should I do / kya karun" asks for help about a problem the farmer is reporting.
+_HELP_SEEK = re.compile(
+    # normalize_transcript reads English "do" as the Hindi number word, so "do" may arrive as "2".
+    r"(?:^|\s)(?:kya\s+kar\w*|kaise\s+theek\w*|what\s+(?:should|can)\s+i\s+(?:do|2)|what\s+to\s+(?:do|2)|how\s+to\s+fix"
+    r"|क्या\s+कर\S*|कैसे\s+ठीक\S*)(?=\s|$)",
     flags=re.I,
 )
 
 
 def _is_question_clause(clause: str) -> bool:
     c = _norm_for_match(clause)
+    if _HELP_SEEK.search(c) and not c.startswith(("kya ", "क्या ", "what ", "how ")):
+        return False
     asks = "?" in clause or bool(_ASK_ANY.search(c))
     return asks and not _DAMAGE_VERB.search(c)
 
@@ -399,6 +410,49 @@ def is_grounded(raw_evidence: str, *texts: str, value_text: str = "") -> bool:
     return hits / len(content) >= 0.6
 
 
+_NOT_CROP_WORDS = frozenset(
+    {
+        "khet", "खेत", "field", "fields", "plot", "zameen", "jameen", "ज़मीन", "जमीन", "crop", "fasal",
+        "फसल", "paudha", "paudhe", "पौधा", "पौधे", "plant", "plants", "patta", "patte", "patti", "पत्ता",
+        "पत्ते", "पत्ती", "leaf", "leaves", "jad", "जड़", "root", "tana", "तना", "dana", "daane", "दाने",
+        "acre", "एकड़", "bigha", "बीघा", "hissa", "हिस्सा", "kona", "कोना",
+    }
+)
+
+
+def _looks_like_crop_name(raw: str) -> bool:
+    """A 1-2 word quote with no field, plant-part, unit, symptom or number word."""
+    words = [w for w in _norm_for_match(raw).split() if w not in _STOP_WORDS]
+    if not words or len(words) > 2:
+        return False
+    norm_not_crop = {_norm_for_match(w) for w in _NOT_CROP_WORDS}
+    for w in words:
+        if w in norm_not_crop or any(ch.isdigit() for ch in w):
+            return False
+        if any(p.search(w) for p in _SPECIFIC_SYMPTOM_CUES) or any(p.search(w) for p in _GENERIC_SYMPTOM_CUES):
+            return False
+    return True
+
+
+_UNIT_AND_ASK_WORDS = frozenset(
+    {
+        "acre", "एकड़", "bigha", "बीघा", "hectare", "हेक्टेयर", "kanal", "guntha", "din", "दिन", "दिनों",
+        "day", "hafte", "hafta", "haftey", "हफ्ते", "हफ्ता", "हफ्तों", "week", "mahina", "mahine", "महीना",
+        "महीने", "month", "saal", "साल", "year", "kitne", "kitna", "kitni", "कितने", "कितना", "कितनी",
+        "how", "many", "much", "se", "से", "mein", "में", "since",
+    }
+)
+
+
+def _quote_carries_amount(raw: str) -> bool:
+    """True when the quote has a word other than units, ask words and stop words."""
+    units = {_norm_for_match(w) for w in _UNIT_AND_ASK_WORDS}
+    words = _norm_for_match(raw).split()
+    return any(
+        w not in units and w not in _STOP_WORDS and not any(ch.isdigit() for ch in w) for w in words
+    )
+
+
 def _value_numbers_text(val: Any) -> str:
     """The numbers the model put in `value`, as plain text ("2", "0.5"), for the grounding check."""
     if isinstance(val, dict):
@@ -414,7 +468,7 @@ def _value_numbers_text(val: Any) -> str:
 _SENTENCE_END = re.compile(r"(?<=[!?\u0964\u0965])\s*|(?<=(?<!\d)\.)(?!\d)\s*")
 _PART_SPLIT = re.compile(r",|\s[\u2014\u2013-]\s|\u2014")
 _ECHO_MIN_PART_WORDS = 4
-_ECHO_SHARE = 0.8
+_ECHO_COVER = 0.9
 
 
 def _bot_prompt_texts() -> list[str]:
@@ -453,16 +507,26 @@ def _bot_sets() -> tuple[list[set[str]], list[set[str]]]:
     return _BOT_SETS
 
 
-def _echo_share(words: list[str], sets: list[set[str]]) -> float:
-    if not words:
-        return 0.0
-    return max((sum(1 for w in words if w in s) / len(words) for s in sets), default=0.0)
+def _is_echo(words: list[str], sets: list[set[str]]) -> bool:
+    """Echo = every word is the prompt's AND the words cover >= 90% of that prompt.
+
+    Short answers to a prompt reuse its words but cover well under half of it
+    ("2 एकड़ में समस्या है" covers 0.40 of the area question), so they are kept.
+    A sentence holding a digit is never echo: the prompts contain no numbers.
+    """
+    if not words or any(ch.isdigit() for w in words for ch in w):
+        return False
+    uniq = set(words)
+    for s in sets:
+        if uniq <= s and len(uniq) / len(s) >= _ECHO_COVER:
+            return True
+    return False
 
 
 def strip_bot_echo(transcript: str) -> str:
     """Remove the app's own spoken prompts that the mic picked up; keep the farmer's words.
 
-    A sentence (2+ words) is echo when 80% of its words belong to one prompt sentence.
+    A sentence (2+ words) is echo when `_is_echo` holds against one prompt sentence.
     Otherwise each comma/dash part of 4+ words is checked against prompt parts the same way.
     Returns the transcript unchanged when nothing is echo.
     """
@@ -473,7 +537,7 @@ def strip_bot_echo(transcript: str) -> str:
         words = _norm_for_match(sentence).split()
         if not words:
             continue
-        if len(words) >= 2 and _echo_share(words, sentence_sets) >= _ECHO_SHARE:
+        if len(words) >= 2 and _is_echo(words, sentence_sets):
             removed = True
             continue
         parts_kept: list[str] = []
@@ -481,7 +545,7 @@ def strip_bot_echo(transcript: str) -> str:
             pwords = _norm_for_match(part).split()
             if not pwords:
                 continue
-            if len(pwords) >= _ECHO_MIN_PART_WORDS and _echo_share(pwords, part_sets) >= _ECHO_SHARE:
+            if len(pwords) >= _ECHO_MIN_PART_WORDS and _is_echo(pwords, part_sets):
                 removed = True
                 continue
             parts_kept.append(part.strip())
@@ -592,19 +656,36 @@ async def extract_turn_patch(
             if fname == "symptom":
                 # Only grounded words reach the report (and escalation), never the model's paraphrase.
                 val = raw_str
+                if not is_correction_turn and not report.symptom.missing and not any(
+                    p.search(raw_str.lower()) for p in _SPECIFIC_SYMPTOM_CUES
+                ):
+                    # Same rule as the regex path: a vague answer never replaces a described symptom.
+                    continue
             if fname == "crop":
                 # The crop must be named in the quote ("gehun" -> wheat) or spoken as-is ("potato");
                 # a grounded quote like "khet" cannot carry an invented "wheat".
                 crop_from_raw, _ = extract_crop(raw_str)
+                if not crop_from_raw:
+                    crop_from_raw, _ = extract_crop(_norm_for_match(raw_str))
                 if crop_from_raw:
                     val = crop_from_raw
+                elif _looks_like_crop_name(raw_str):
+                    # Spoken crop word the lexicon lacks ("ganne", "चने", "मूँग"); keep the model's name.
+                    pass
                 elif not is_grounded(str(val), norm_text, transcript_raw):
                     logger.info(
                         "pipeline_stage=extract_grounding session=%s field=crop dropped=crop_not_named",
                         session_id,
                     )
                     continue
-            if not is_grounded(raw_str, norm_text, transcript_raw, value_text=_value_numbers_text(val)):
+            # The model's own number must be spoken too, unless the quote has a word that carries
+            # the amount ("parson se" = 2 days, "chauthai hissa" = 1/4). Dates are checked elsewhere.
+            value_nums = (
+                ""
+                if fname == "sowing_date" or _quote_carries_amount(raw_str)
+                else _value_numbers_text(val)
+            )
+            if not is_grounded(raw_str, norm_text, transcript_raw, value_text=value_nums):
                 # The model filled a field the farmer never spoke (e.g. from a question). Drop it.
                 logger.info(
                     "pipeline_stage=extract_grounding session=%s field=%s dropped=ungrounded",
@@ -615,6 +696,14 @@ async def extract_turn_patch(
             coerced = _coerce_llm_value(fname, val, raw_str, norm_text)  # type: ignore[arg-type]
             if coerced is not None:
                 changes[fname] = CorrectionChange(changed=True, value=coerced, raw=raw_str)  # type: ignore[index]
+
+    # A clause that only says "samasya / problem" (e.g. "2 एकड़ में समस्या है", the answer to the
+    # area question) must not replace a symptom the farmer already described.
+    sym_hit = regex_hits.get("symptom")
+    if sym_hit and not is_correction_turn and not report.symptom.missing and not any(
+        p.search(str(sym_hit[1]).lower()) for p in _SPECIFIC_SYMPTOM_CUES
+    ):
+        regex_hits = {k: v for k, v in regex_hits.items() if k != "symptom"}
 
     # Deterministic normalizer/regex fills gaps and overrides numerical/unit precision reliably
     for fname, (val, raw_str) in regex_hits.items():

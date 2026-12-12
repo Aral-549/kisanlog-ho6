@@ -1483,3 +1483,105 @@ async def test_golden_case26_grounded_place_word_cannot_carry_invented_crop(tmp_
         mode="extract", last_asked_field=None, lang="hi-IN",
     )
     assert "crop" not in patch_res.changes
+
+# ---------------------------------------------------------------------------
+# Cases #27-#31: grounding re-review round 3 (work/adversarial-grounding-3.md)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "2 एकड़ में समस्या है",
+        "यह समस्या 3 दिनों से है",
+        "फसल अभी फूल की अवस्था में है",
+        "यह धान की फसल की बात है",
+        "the crop is in tillering stage",
+        "the crop was sown yesterday",
+        "फसल की बुवाई कल की गई थी",
+        "मेरी फसल में समस्या है",
+    ],
+)
+def test_golden_case27_short_answers_to_app_questions_are_not_echo(answer: str) -> None:
+    from app.extract import strip_bot_echo
+
+    assert strip_bot_echo(answer) == answer
+
+
+async def test_golden_case28_escalation_ignores_the_apps_own_echo(tmp_path: Path) -> None:
+    cfg = Settings(SQLITE_PATH=tmp_path / "reports.db", DEMO_MODE=False, AWS_BEDROCK_ENABLED=False)
+    gw = LlmGateway(cfg)
+    gw.bedrock_escalation_opinion = AsyncMock(return_value=None)  # type: ignore[method-assign]
+
+    async def fake(*, feature: str, **_kw: object) -> dict:
+        if feature == "escalate":
+            return {"escalate": True, "ruleIds": ["E1"], "evidence": "समस्या बताएं", "confidence": 0.9}
+        return {"intent": "other"}
+
+    gw.complete_json = AsyncMock(side_effect=fake)  # type: ignore[method-assign]
+    dialog = DialogManager(cfg, ReportStore(cfg.SQLITE_PATH), gw)
+    view = await dialog.process_turn(
+        session_id=None,
+        transcript_raw="नमस्ते! अपनी फसल की समस्या बताएं — कौन सी फसल है, लक्षण क्या हैं, और कितने हिस्से में समस्या है?",
+        stt_path="rest",
+        lang="hi-IN",
+    )
+    assert view.report.escalation.escalate is False
+
+
+@pytest.mark.parametrize(
+    ("transcript", "value", "raw"),
+    [
+        ("ganne ki fasal sookh rahi hai", "sugarcane", "ganne"),
+        ("चने की फसल पीली है", "chickpea", "चने"),
+        ("मेरी मूँग की फसल में पत्ते पीले हैं", "green_gram", "मूँग"),
+    ],
+)
+async def test_golden_case29_named_crop_in_variant_spelling_is_kept(
+    tmp_path: Path, transcript: str, value: str, raw: str
+) -> None:
+    gw = _mock_gw(tmp_path, {"intent": "add_info", "crop": {"changed": True, "value": value, "raw": raw}})
+    patch_res = await extract_turn_patch(
+        llm=gw, session_id="s29", report=_empty_report(), transcript_raw=transcript,
+        mode="extract", last_asked_field=None, lang="hi-IN",
+    )
+    assert "crop" in patch_res.changes
+
+
+@pytest.mark.parametrize(
+    ("transcript", "field", "value", "raw"),
+    [
+        ("parson se patte peele hain", "since_when", {"amount": 2, "unit": "day"}, "parson se"),
+        ("khet ka chauthai hissa kharab hai", "area_affected", {"unit": "fraction", "share_of_plot": 0.25}, "chauthai hissa"),
+    ],
+)
+async def test_golden_case30_inferred_number_from_spoken_word_is_kept(
+    tmp_path: Path, transcript: str, field: str, value: dict, raw: str
+) -> None:
+    gw = _mock_gw(tmp_path, {"intent": "add_info", field: {"changed": True, "value": value, "raw": raw}})
+    patch_res = await extract_turn_patch(
+        llm=gw, session_id="s30", report=_empty_report(), transcript_raw=transcript,
+        mode="extract", last_asked_field=None, lang="hi-IN",
+    )
+    assert field in patch_res.changes
+
+
+@pytest.mark.parametrize(
+    "transcript",
+    ["fasal kharab hai kya karun", "problem aa gayi hai kya karu", "फसल खराब हो चुकी है क्या करूं", "my crop has a problem what should I do"],
+)
+def test_golden_case31_help_seeking_complaints_keep_symptom(transcript: str) -> None:
+    hits = regex_extract_fields(normalize_transcript(transcript), lang="hi-IN")
+    assert "symptom" in hits
+
+@pytest.mark.parametrize("answer", ["2 एकड़ में समस्या है", "यह समस्या 3 दिनों से है"])
+async def test_golden_case32_generic_answer_does_not_overwrite_real_symptom(tmp_path: Path, answer: str) -> None:
+    """Real 2026-12-12 session: answering the area question replaced 'patte peele hain'."""
+    gw = _mock_gw(tmp_path, {"intent": "add_info"})
+    rep = _empty_report()
+    rep.symptom = make_field_value("symptom", "patte peele hain", "patte peele hain", "t1")
+    patch_res = await extract_turn_patch(
+        llm=gw, session_id="s32", report=rep, transcript_raw=answer,
+        mode="extract", last_asked_field="area_affected", lang="hi-IN",
+    )
+    assert "symptom" not in patch_res.changes

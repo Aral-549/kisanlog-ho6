@@ -112,6 +112,14 @@ resolved — it's just hidden until the next rewrite.
 - **Status:** fixed (124/124 tests; real-model probe of 8 turns: echoes fill nothing, real answers keep their fields, no invented crop)
 - **Known, not fixed:** an unlisted pesticide brand in the farmer's own symptom words is read back (blocklist has 73 terms); "paanch nahi, chhe acre" keeps the first number.
 
+## 2026-12-12 — Echo strip deleted real answers (third adversarial pass on PR #3)
+- **Symptom:** `strip_bot_echo` removed short answers built from the question's own words ("2 एकड़ में समस्या है", "यह समस्या 3 दिनों से है"), so the bot asked the same question again; live, the area and duration answers were lost. Escalation still saw echoes. Crops in lexicon-less spellings (ganne, चने, मूँग) were dropped. Spoken amounts without digits (parson se, chauthai hissa) were dropped. "kya karun" complaints lost their symptom. Live, a generic answer replaced the real symptom ("patte peele hain" -> "2 एकड़ में समस्या है").
+- **Root cause:** echo rule measured only how much of the farmer's sentence was prompt vocabulary; escalation used unstripped turns; crop rule required a lexicon hit; value-number check ignored amount words; damage-verb list too short; generic symptom could overwrite.
+- **Stage/module:** `apps/api/app/extract.py`, `apps/api/app/dialog.py`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — cases 27-32
+- **Status:** fixed (144/144 tests; live 3-turn session fills crop, symptom, area, duration with the symptom kept)
+- **Known, not fixed:** echoes with no punctuation at all, the readback text, and Latin transliteration of the Hindi prompts are not stripped; once any symptom is on record, a model outbreak vote with an invented quote still counts (recall-first choice).
+
 ## 2026-12-12 — Frontend v2 review minors M1-M10
 - **Symptom:** Held Enter toggled recording (M1); a stale press stopped the next press's mic (M2); a 350-700 ms press before the mic was live did nothing (M3); a non-JSON 200 on reset hung on "Connecting…" (M4); leaving chat or hiding the app sent half a sentence and played the reply elsewhere (M5); a reply played over a live mic and removed its bubble (M6); browser speech could leave "speaking" stuck and blob URLs leaked (M7); every capture error said "mic blocked" (M8); first Safari press could stay suspended (M9); second finger stopped recording, no timeout on a hung permission prompt, raw upstream errors in the status line (M10).
 - **Root cause:** See `work/adversarial-frontend-v2.md` for each sequence.
