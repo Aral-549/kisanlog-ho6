@@ -82,3 +82,17 @@ resolved — it's just hidden until the next rewrite.
 - **Stage/module:** `apps/api/app/guardrail.py` (`is_treatment_request`, `_clause_requests_treatment`), `apps/api/app/guardrail_blocklist.json`
 - **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_guardrail_past_tense_pesticide_vs_questions`, `test_golden_guardrail_past_tense_pesticide_logs_cleanly_in_dialog`
 - **Status:** verified
+
+## 2026-12-12 — Voice turn lost when the STT socket drops after end_turn (frontend v2, review B1)
+- **Symptom:** After release, the status stayed on "Processing…" and the "Listening…" bubble stayed forever when the socket closed or the language was changed before the answer came back. The farmer had to repeat the whole report.
+- **Root cause:** `apps/web/app.js` dropped `turnPcmChunks` from view after `end_turn`; `onclose` only flagged missed frames while still recording, and nothing re-posted the clip.
+- **Stage/module:** `apps/web/app.js` (`stopRecording`, `connectSttSocket` onclose, new `startPendingVoiceTurn` / `recoverPendingVoiceTurn`, 45 s timeout)
+- **Regression case added:** pending. Probe `probe_b1.py` (review scratch) shows 1 REST re-post and no stuck bubble; a frozen golden case still has to be written by a separate pass.
+- **Status:** fixed
+
+## 2026-12-12 — Frontend v2 review minors M1-M10
+- **Symptom:** Held Enter toggled recording (M1); a stale press stopped the next press's mic (M2); a 350-700 ms press before the mic was live did nothing (M3); a non-JSON 200 on reset hung on "Connecting…" (M4); leaving chat or hiding the app sent half a sentence and played the reply elsewhere (M5); a reply played over a live mic and removed its bubble (M6); browser speech could leave "speaking" stuck and blob URLs leaked (M7); every capture error said "mic blocked" (M8); first Safari press could stay suspended (M9); second finger stopped recording, no timeout on a hung permission prompt, raw upstream errors in the status line (M10).
+- **Root cause:** See `work/adversarial-frontend-v2.md` for each sequence.
+- **Stage/module:** `apps/web/app.js`
+- **Regression case added:** pending; reviewer probes M1, M2, M4 rerun clean. A frozen golden case still has to be written by a separate pass.
+- **Status:** fixed

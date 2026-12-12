@@ -4,247 +4,258 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#FAF7F0" />
-    <title>KisanLog · Field Notebook Crop-Health Chat</title>
+    <meta name="description" content="Speak from the field. Log crop problems in 20 seconds." />
+    <title>KisanLog · Voice crop log</title>
+    <link rel="icon" href="data:," />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <div class="topbar-left">
-          <div class="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-            </svg>
-          </div>
-          <div class="brand-id">
-            <h1 class="brand-title">KisanLog</h1>
-            <p class="brand-sub">Krishi Journal · Prisma v3.0 · Timbre v3.0</p>
-          </div>
-        </div>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button id="btn-back" type="button" class="icon-btn" aria-label="Back" hidden>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+        <a class="brand" href="/" id="brand-link">
+          <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+          </svg>
+          <span class="brand-name">KisanLog</span>
+        </a>
 
         <div class="topbar-right">
-          <nav class="nav-tabs" role="tablist" aria-label="View Switch">
-            <button id="tab-farmer" type="button" class="tab-btn active" role="tab" aria-selected="true">
-              Voice Chat
-            </button>
-            <button id="tab-officer" type="button" class="tab-btn" role="tab" aria-selected="false">
-              Officer Dashboard (<span id="officer-count">0</span>)
-            </button>
-          </nav>
+          <button
+            id="ledger-toggle-btn"
+            type="button"
+            class="fields-pill"
+            aria-controls="report-card"
+            aria-expanded="false"
+            hidden
+          >
+            <span id="ledger-summary">0/6 fields</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
 
-          <label class="lang-wrap" for="lang-select">
-            <span class="sr-only">Language</span>
-            <select id="lang-select" class="select-input">
-              <option value="hi-IN,en-IN">Hindi + Hinglish</option>
-              <option value="hi-IN">Hindi (hi-IN)</option>
-              <option value="en-IN">English (en-IN)</option>
-              <option value="indic-auto">Auto Indic (10 langs)</option>
-              <option value="bn-IN,en-IN">Bengali + EN</option>
-              <option value="mr-IN,en-IN">Marathi + EN</option>
-              <option value="ta-IN,en-IN">Tamil + EN</option>
-              <option value="te-IN,en-IN">Telugu + EN</option>
-              <option value="kn-IN,en-IN">Kannada + EN</option>
-              <option value="gu-IN,en-IN">Gujarati + EN</option>
-              <option value="ml-IN,en-IN">Malayalam + EN</option>
-              <option value="pa-IN,en-IN">Punjabi + EN</option>
+          <label class="lang-pill" for="lang-select">
+            <span class="sr-only">Speech language</span>
+            <select id="lang-select">
+              <option value="hi-IN,en-IN">हिन्दी + Hinglish</option>
+              <option value="hi-IN">हिन्दी</option>
+              <option value="en-IN">EN</option>
+              <option value="indic-auto">Auto (10)</option>
+              <option value="bn-IN,en-IN">বাংলা + EN</option>
+              <option value="mr-IN,en-IN">मराठी + EN</option>
+              <option value="ta-IN,en-IN">தமிழ் + EN</option>
+              <option value="te-IN,en-IN">తెలుగు + EN</option>
+              <option value="kn-IN,en-IN">ಕನ್ನಡ + EN</option>
+              <option value="gu-IN,en-IN">ગુજરાતી + EN</option>
+              <option value="ml-IN,en-IN">മലയാളം + EN</option>
+              <option value="pa-IN,en-IN">ਪੰਜਾਬੀ + EN</option>
             </select>
           </label>
-        </div>
-      </header>
 
-      <section id="landing-hero" class="hero-section" aria-label="KisanLog Overview">
-        <div class="hero-grid">
-          <div class="hero-copy">
-            <span class="eyebrow-pill">Field Voice Intake · 10 Indian Languages · Zero Forms</span>
-            <h2 class="hero-headline">Speak from the field. Log crop health in 20 seconds.</h2>
-            <p class="hero-hindi">बोलकर फसल की रिपोर्ट दर्ज करें — बिना फॉर्म भरे</p>
-            <div class="hero-actions">
-              <button id="btn-start-voice-log" type="button" class="hero-cta-primary">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <button id="tab-officer" type="button" class="text-link">
+            Officer view <span class="count-badge" id="officer-count">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- View 1: landing -->
+    <main id="landing-hero" class="view view-hero">
+      <svg class="hero-contours" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="#E4DEC9" stroke-width="1.5">
+          <path d="M-20 90 C180 40 330 140 520 95 S860 30 1220 110" />
+          <path d="M-20 150 C170 100 340 205 530 160 S870 95 1220 175" />
+          <path d="M-20 215 C160 165 350 270 540 225 S880 160 1220 240" />
+          <path d="M-20 280 C150 230 360 335 550 290 S890 225 1220 305" />
+          <path d="M-20 345 C140 295 370 400 560 355 S900 290 1220 370" />
+          <path d="M-20 410 C130 360 380 465 570 420 S910 355 1220 435" />
+          <path d="M-20 475 C120 425 390 530 580 485 S920 420 1220 500" />
+          <path d="M-20 540 C110 490 400 595 590 550 S930 485 1220 565" />
+          <path d="M-20 605 C100 555 410 660 600 615 S940 550 1220 630" />
+          <path d="M760 40 C840 70 900 60 960 30" />
+          <path d="M740 70 C830 110 910 100 990 55" />
+        </g>
+      </svg>
+
+      <div class="hero-wrap">
+        <div class="hero-copy">
+          <p class="eyebrow-pill">Built for outdoor fields · Works on any phone browser</p>
+          <h1 class="hero-title">
+            Speak from the field. Log crop health
+            <em class="hero-accent">in <span class="underlined">20&nbsp;seconds.<svg class="hand-underline" viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M3 9 C45 3 95 3 140 7 S185 11 197 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></span></em>
+          </h1>
+          <p class="hero-hindi" lang="hi">खेत से बोलकर फसल की परेशानी दर्ज करें — कोई लंबा फॉर्म नहीं।</p>
+          <p class="hero-sub">
+            Talk in Hindi, Hinglish, or English. KisanLog fills the six-point crop report as you speak,
+            lets you fix any detail by voice, and flags the report for the local officer when the signs match a known outbreak pattern.
+          </p>
+
+        <div class="hero-actions">
+          <button id="btn-start-voice-log" type="button" class="btn btn-primary">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10a7 7 0 0 0 14 0" />
+              <line x1="12" y1="17" x2="12" y2="22" />
+            </svg>
+            Start voice log
+          </button>
+          <button id="btn-hero-officer" type="button" class="btn btn-secondary">Officer dashboard</button>
+        </div>
+        </div>
+
+        <figure id="replay" class="replay" aria-label="Example replay: a farmer reports yellow paddy, corrects the area from 2 to 5 acres, and the report is flagged as a possible outbreak">
+          <div class="replay-card" aria-hidden="true">
+            <div class="replay-top">
+              <span class="replay-tag">Field replay · example</span>
+              <span class="replay-chip">130 Hz wind filter</span>
+              <span class="replay-wave"><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+
+            <p class="replay-bubble rb-1">"Dhaan ke poore khet mein patte peele, do hafte se, 2 acre…"</p>
+            <p class="replay-bubble rb-2">"Nahi, paanch acre."</p>
+
+            <dl class="replay-grid">
+              <div class="rg-cell rg-crop"><dt>Crop</dt><dd>Paddy</dd></div>
+              <div class="rg-cell rg-sym"><dt>Symptom</dt><dd>Whole-plot yellowing</dd></div>
+              <div class="rg-cell rg-since"><dt>Since when</dt><dd>2 weeks</dd></div>
+              <div class="rg-cell rg-area">
+                <dt>Area</dt>
+                <dd>
+                  <span class="area-old">2 acres</span>
+                  <span class="area-new">5 acres <em class="updated-pill">Updated</em></span>
+                </dd>
+              </div>
+            </dl>
+
+            <p class="replay-alert">Possible outbreak · Report flagged for officer</p>
+          </div>
+          <button id="replay-toggle" type="button" class="replay-toggle" aria-pressed="false">Pause replay</button>
+        </figure>
+      </div>
+
+      <ul class="proof-strip" aria-label="What is built in">
+        <li><strong>Hindi · Hinglish · EN</strong><span>plus 8 more Indian languages</span></li>
+        <li><strong>130 Hz wind filter</strong><span>two high-pass stages on the mic</span></li>
+        <li><strong>TNAU &amp; FAO outbreak rules</strong><span>each flag cites its source</span></li>
+        <li><strong>Zero pesticide advice</strong><span>blocked before any reply is spoken</span></li>
+      </ul>
+    </main>
+
+    <!-- View 2: chat -->
+    <main id="view-farmer" class="view view-chat" hidden>
+      <div class="column chat-column">
+        <p id="status-pill" class="status-line" role="status">Connecting…</p>
+        <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+
+        <section id="report-card" class="report-card" aria-label="Crop report">
+          <header class="report-head">
+            <h2 class="report-title">Crop report · <span id="report-count">0</span> of 6</h2>
+            <span id="farmer-ref" class="report-ref">—</span>
+          </header>
+          <div id="fields-grid" class="fields-grid"></div>
+        </section>
+
+        <section id="escalation-banner" class="alert-card" role="alert" hidden>
+          <p class="alert-strip" id="alert-title">Possible outbreak — notify officer now</p>
+          <div class="alert-body">
+            <p id="escalation-msg" class="alert-reason"></p>
+            <p id="escalation-rules" class="alert-rules"></p>
+            <p id="alert-note" class="alert-rules">This report is already in the officer queue, marked as a possible outbreak.</p>
+            <button id="btn-alert-officer" type="button" class="btn btn-alert">Open officer queue</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="composer-dock">
+        <div class="dock-inner">
+          <button id="alert-pin" type="button" class="alert-pin" hidden>
+            <span id="alert-pin-text">Possible outbreak — notify officer now</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" />
+            </svg>
+          </button>
+
+          <div class="quick-actions" aria-label="Quick replies">
+            <button id="btn-yes" type="button" class="chip">Haan, sahi hai</button>
+            <button id="btn-no" type="button" class="chip">Nahi</button>
+            <button id="btn-repeat" type="button" class="chip">Repeat</button>
+            <button id="btn-new-report" type="button" class="chip">New report</button>
+          </div>
+
+          <form id="text-fallback-form" class="text-form" hidden>
+            <label for="text-fallback-input" class="sr-only">Type your message</label>
+            <input
+              id="text-fallback-input"
+              type="text"
+              class="text-input"
+              autocomplete="off"
+              enterkeyhint="send"
+              maxlength="1000"
+              placeholder="Dhaan mein peele patte, 2 acre…"
+            />
+            <button id="send-text-btn" type="submit" class="btn btn-send">Send</button>
+          </form>
+
+          <div id="listen-row" class="listen-row" aria-hidden="true">
+            <span id="waveform-bars" class="waveform">
+              <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+            </span>
+            <span id="listen-label">Listening · wind filter on</span>
+          </div>
+
+          <div class="dock-row">
+            <button id="btn-focus-type" type="button" class="dock-side" aria-expanded="false" aria-controls="text-fallback-form">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+                <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
+              </svg>
+              <span>Type</span>
+            </button>
+
+            <div class="ptt-wrap">
+              <span class="pulse-ring" aria-hidden="true"></span>
+              <button id="ptt-btn" type="button" class="ptt-btn" aria-label="Hold or tap to speak" aria-pressed="false">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <rect x="9" y="2" width="6" height="12" rx="3" />
                   <path d="M5 10a7 7 0 0 0 14 0" />
                   <line x1="12" y1="17" x2="12" y2="22" />
-                  <line x1="8" y1="22" x2="16" y2="22" />
                 </svg>
-                <span>Start Voice Log</span>
-              </button>
-              <button id="btn-hero-officer" type="button" class="hero-cta-secondary">
-                Officer Dashboard
               </button>
             </div>
-          </div>
 
-          <div class="hero-preview" aria-label="Before and After Field Card Preview">
-            <div class="preview-before">
-              <span class="preview-tag">VOICE INTAKE (HINGLISH)</span>
-              <p class="preview-quote">"Mera dhan hai, poore khet mein patte peele pad gaye hain, 2 acre mein, 3 hafte se."</p>
-            </div>
-            <div class="preview-arrow" aria-hidden="true">Transforms live into structured report</div>
-            <div class="preview-after">
-              <div class="preview-after-head">
-                <span class="preview-tag">6-FIELD REPORT</span>
-                <span class="preview-flag-badge">Outbreak Flagged</span>
-              </div>
-              <div class="preview-mini-grid">
-                <div><span>Crop</span><strong>rice</strong></div>
-                <div><span>Area</span><strong>2 acre</strong></div>
-                <div><span>Symptom</span><strong>patte peele</strong></div>
-                <div><span>Duration</span><strong>3 week</strong></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <ol class="steps-strip" aria-label="How it works">
-          <li><strong>1. Hold &amp; Speak</strong><span>130 Hz wind-filtered outdoor voice capture</span></li>
-          <li><strong>2. AI Confirms &amp; Corrects</strong><span>Reads back in Hindi/English and updates single-field edits live</span></li>
-          <li><strong>3. Instant Officer Alert</strong><span>Cites TNAU, FAO, and DPPQS outbreak warning signs</span></li>
-        </ol>
-      </section>
-
-      <main id="view-farmer" class="farmer-workspace">
-        <section class="chat-column" aria-label="Crop Health Conversation">
-          <div class="chat-status-strip">
-            <div class="status-cluster">
-              <span id="stt-path-badge" class="path-badge">STREAM</span>
-              <span id="status-pill" class="status-pill">Ready · Streaming STT</span>
-            </div>
-            <div class="chat-header-actions">
-              <span id="tts-mode-label" class="mini-tag">Timbre v3.0</span>
-              <button id="replay-tts-btn" type="button" class="mini-btn" disabled>Replay</button>
-            </div>
-          </div>
-
-          <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation history"></div>
-
-          <div class="composer-dock" aria-label="Push-to-talk and Text Composer">
-            <div class="quick-actions" aria-label="Quick replies">
-              <button id="btn-yes" type="button" class="chip-btn chip-yes">Haan / Sahi hai</button>
-              <button id="btn-no" type="button" class="chip-btn chip-no">Nahi / Correction</button>
-              <button id="btn-repeat" type="button" class="chip-btn">Repeat</button>
-              <button id="btn-new-report" type="button" class="chip-btn">New Report</button>
-            </div>
-
-            <form id="text-fallback-form" class="text-form">
-              <label for="text-fallback-input" class="sr-only">Type crop issue or reply</label>
-              <input
-                id="text-fallback-input"
-                type="text"
-                class="text-input"
-                autocomplete="off"
-                placeholder="Type crop issue (e.g. Mere dhan mein 2 acre peele patte)..."
-              />
-              <button id="send-text-btn" type="submit" class="send-btn">Send</button>
-            </form>
-
-            <div class="thumb-dock">
-              <div class="waveform-strip">
-                <div id="waveform-bars" class="waveform-bars" aria-hidden="true">
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                  <span class="wave-bar"></span>
-                </div>
-                <span class="wind-badge">Wind Filter ON · 130 Hz</span>
-                <label class="toggle-chip">
-                  <input id="tap-mode-toggle" type="checkbox" />
-                  <span>Tap mode</span>
-                </label>
-              </div>
-
-              <div class="thumb-row">
-                <button id="btn-focus-type" type="button" class="dock-side-btn">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <rect x="2" y="5" width="20" height="14" rx="2" />
-                    <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
-                  </svg>
-                  <span>Type</span>
-                </button>
-
-                <div class="ptt-ring-wrap">
-                  <span class="pulse-ring" aria-hidden="true"></span>
-                  <button id="ptt-btn" type="button" class="ptt-btn" aria-label="Push to talk">
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                      <rect x="9" y="2" width="6" height="12" rx="3" />
-                      <path d="M5 10a7 7 0 0 0 14 0" />
-                      <line x1="12" y1="17" x2="12" y2="22" />
-                    </svg>
-                    <span id="ptt-label" class="ptt-label">Hold</span>
-                  </button>
-                </div>
-
-                <button id="btn-save-log" type="button" class="dock-side-btn dock-save-btn">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span>Save Log</span>
-                </button>
-              </div>
-
-              <div class="meter-row">
-                <span id="ptt-timer" class="ptt-timer">Max 28s · Hold or tap to log voice</span>
-                <div class="meter-track" aria-hidden="true">
-                  <div id="mic-meter" class="meter-fill"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <aside class="ledger-panel" aria-label="Structured 6-Field Report">
-          <div id="escalation-banner" class="escalation-banner hidden" role="alert">
-            <div class="esc-header-bar">OUTBREAK ESCALATION · PRIORITY</div>
-            <div class="esc-body-wrap">
-              <p id="escalation-msg" class="esc-body"></p>
-              <div id="escalation-rules" class="esc-rules"></div>
-              <button id="btn-alert-officer" type="button" class="esc-cta-btn">
-                Alert Agriculture Officer Now
-              </button>
-            </div>
-          </div>
-
-          <div class="ledger-head">
-            <button
-              id="ledger-toggle-btn"
-              type="button"
-              class="ledger-toggle"
-              aria-expanded="false"
-              aria-controls="fields-grid"
-            >
-              <span class="ledger-title-wrap">
-                <span class="section-title">Field Report (<span id="farmer-ref">SYN-FARMER-001</span>)</span>
-                <span id="ledger-summary" class="progress-pill">0/6 filled</span>
-              </span>
-              <span class="ledger-right">
-                <span id="dialog-state-badge" class="state-badge">IDLE</span>
-                <span class="ledger-chevron" aria-hidden="true">Details</span>
-              </span>
+            <button id="btn-save-log" type="button" class="dock-side dock-save" disabled>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              <span>Save</span>
             </button>
           </div>
+          <p id="ptt-label" class="ptt-hint">Hold or tap to speak</p>
+        </div>
+      </div>
+    </main>
 
-          <div id="fields-grid" class="fields-grid collapsed-mobile"></div>
-        </aside>
-      </main>
-
-      <main id="view-officer" class="officer-workspace hidden">
-        <section class="officer-head">
+    <!-- View 3: officer -->
+    <main id="view-officer" class="view view-officer" hidden>
+      <div class="column">
+        <header class="officer-head">
           <div>
-            <h2 class="section-title">Agriculture Officer Queue (Flagged First)</h2>
-            <p class="brand-sub">Synthetic reports stored locally in SQLite. Zero pesticide advice logged.</p>
+            <h1 class="officer-title">Officer queue</h1>
+            <p class="muted">Flagged reports first. Stored on this server only. No pesticide advice is logged.</p>
           </div>
-          <button id="reset-demo-btn" type="button" class="chip-btn chip-no">Reset Demo</button>
-        </section>
+          <button id="reset-demo-btn" type="button" class="btn btn-secondary btn-small">Reset demo</button>
+        </header>
         <div id="officer-list" class="officer-list"></div>
-      </main>
-
-      <footer class="footer-bar">
-        <span id="metrics-chip" class="footer-chip">LLM calls: 0</span>
-        <span class="footer-chip">Guardrail: zero pesticide/dose output · 10 languages (Odia via text)</span>
-      </footer>
-    </div>
+        <p id="metrics-chip" class="muted metrics">LLM calls: 0</p>
+      </div>
+    </main>
 
     <script src="/app.js" defer></script>
   </body>
