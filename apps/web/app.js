@@ -9,12 +9,14 @@
     ["area_affected", "Area affected"],
     ["since_when", "Since when"],
   ];
-  const FIELD_LABELS = Object.fromEntries(FIELD_ORDER);
+  const FIELD_LABELS = new Map(FIELD_ORDER);
 
   const MAX_RECORD_MS = 28000;
   const MIN_RECORD_MS = 400;
   const HOLD_THRESHOLD_MS = 350;
   const WAVE_INTERVAL_MS = 90;
+  // Server worst case: 2.5 s STT commit wait + REST STT (35 s) + dialog/LLM call.
+  const VOICE_TURN_TIMEOUT_MS = 45000;
   const SAVE_STATES = new Set(["READBACK", "CONFIRMING", "ESCALATED"]);
 
   const COPY = {
@@ -83,6 +85,7 @@
   let turnSocket = null;
   let sentFrameCount = 0;
   let micLive = false;
+  let pendingVoiceTurn = null;
 
   let pressStartedAt = 0;
   let pressStartedRecording = false;
@@ -92,6 +95,7 @@
   let wsReady = false;
   let captureCtx = null;
   let workletLoadedFor = null;
+  let workletLoading = null;
   let sourceNode = null;
   let filterNodes = [];
   let analyserNode = null;
@@ -104,6 +108,7 @@
   let playToken = 0;
   let activePlayer = null;
   let activeBufferSource = null;
+  let activeUrl = null;
 
   let draftFarmerBubble = null;
   let thinkingBubble = null;
@@ -205,7 +210,10 @@
     elLedgerToggle.hidden = view !== "chat";
     document.body.classList.toggle("in-chat", view === "chat");
     document.body.classList.toggle("in-officer", view === "officer");
-    if (view !== "chat" && isRecording) void stopRecording();
+    if (view !== "chat") {
+      cancelRecording();
+      stopPlayback();
+    }
     if (view === "officer") {
       void refreshOfficerLog();
       void refreshMetrics();
@@ -337,17 +345,27 @@
     clearThinkingBubble();
     thinkingBubble = buildRow("assistant", t("thinking"), "");
     thinkingBubble.classList.add("msg-thinking");
-    elChatMessages.appendChild(thinkingBubble);
+    if (isRecording && draftFarmerBubble && draftFarmerBubble.parentNode) {
+      elChatMessages.insertBefore(thinkingBubble, draftFarmerBubble);
+    } else {
+      elChatMessages.appendChild(thinkingBubble);
+    }
     scrollChatToBottom();
   }
 
   function appendFarmerMessage(text, sttPath, durationMs = 0) {
-    clearDraftFarmerBubble();
     const parts = [];
     if (durationMs > 0) parts.push(`${(durationMs / 1000).toFixed(1)} s`);
     if (sttPath && sttPath !== "text") parts.push(String(sttPath));
     parts.push(formatTimeNow());
-    elChatMessages.appendChild(buildRow("farmer", text, parts.join(" · ")));
+    const row = buildRow("farmer", text, parts.join(" · "));
+    if (isRecording && draftFarmerBubble && draftFarmerBubble.parentNode) {
+      // A newer recording owns the draft bubble; put the older turn above it.
+      elChatMessages.insertBefore(row, draftFarmerBubble);
+    } else {
+      clearDraftFarmerBubble();
+      elChatMessages.appendChild(row);
+    }
     scrollChatToBottom();
   }
 
@@ -385,11 +403,12 @@
       const deltas = document.createElement("div");
       deltas.className = "msg-deltas";
       for (const key of changed) {
+        if (!FIELD_LABELS.has(key)) continue;
         const fv = session.report[key];
         const tag = document.createElement("span");
         tag.className = "delta-tag";
         const valText = fv && !fv.missing ? fv.display || String(fv.value ?? "") : "updated";
-        tag.textContent = `${FIELD_LABELS[key] || key}: ${valText}`;
+        tag.textContent = `${FIELD_LABELS.get(key) || String(key)}: ${valText}`;
         deltas.appendChild(tag);
       }
       row.appendChild(deltas);
@@ -416,7 +435,11 @@
     actions.appendChild(meta);
     row.appendChild(actions);
 
-    elChatMessages.appendChild(row);
+    if (isRecording && draftFarmerBubble && draftFarmerBubble.parentNode) {
+      elChatMessages.insertBefore(row, draftFarmerBubble);
+    } else {
+      elChatMessages.appendChild(row);
+    }
     scrollChatToBottom();
   }
 
@@ -429,6 +452,10 @@
 
   function stopPlayback() {
     playToken += 1;
+    if (activeUrl) {
+      URL.revokeObjectURL(activeUrl);
+      activeUrl = null;
+    }
     if (activePlayer) {
       activePlayer.onended = null;
       activePlayer.onerror = null;
@@ -463,6 +490,8 @@
     utter.onend = done;
     utter.onerror = done;
     setSpeakingState(true);
+    // Some voiceless devices never fire onend/onerror; do not leave "speaking" stuck.
+    setTimeout(done, Math.min(30000, 2000 + text.length * 90));
     window.speechSynthesis.speak(utter);
   }
 
@@ -491,6 +520,7 @@
   async function playReplyTts(reply, targetSessionId) {
     if (!reply || !reply.text) return;
     lastReply = reply;
+    if (isRecording) return;
     stopPlayback();
     const token = playToken;
     const lang = reply.lang || "hi-IN";
@@ -513,6 +543,7 @@
     if (token !== playToken) return;
 
     const url = URL.createObjectURL(blob);
+    activeUrl = url;
     const audio = sharedAudioEl || new Audio();
     let settled = false;
     const fallback = async () => {
@@ -623,7 +654,9 @@
   }
 
   function updateSaveButton() {
-    elSaveBtn.disabled = !SAVE_STATES.has(sessionState) || isSendingTurn || isRecording;
+    const busy = isSendingTurn || isRecording || Boolean(pendingVoiceTurn);
+    elSaveBtn.disabled = !SAVE_STATES.has(sessionState) || busy;
+    for (const id of ["btn-yes", "btn-no", "btn-repeat"]) $(id).disabled = busy;
   }
 
   function renderSession(session, { suppressInitialGreeting = false } = {}) {
@@ -789,18 +822,23 @@
         wsReady = false;
         if (!isRecording) setStatus(t("ready"));
       } else if (msg.type === "partial") {
-        showDraftFarmerBubble(msg.text);
+        if (!isRecording) showDraftFarmerBubble(msg.text);
       } else if (msg.type === "turn_final") {
+        if (pendingVoiceTurn && pendingVoiceTurn.socket === socket) pendingVoiceTurn.gotFinal = true;
         appendFarmerMessage(msg.text || t("noSpeech"), msg.sttPath || "stream", lastTurnDurationMs);
         showThinkingBubble();
       } else if (msg.type === "error") {
-        setStatus(String(msg.message || t("sttDown")));
+        // Upstream error text is not for farmers; keep it in the console only.
+        console.warn("STT stream error:", msg.message);
+        if (!isRecording) setStatus(t("sttDown"));
       } else if (msg.type === "state") {
+        const endsTurn = Boolean(msg.session && msg.session.lastTurn);
+        if (endsTurn && pendingVoiceTurn && pendingVoiceTurn.socket === socket) clearPendingVoiceTurn();
         clearThinkingBubble();
         renderSession(msg.session, { suppressInitialGreeting: true });
-        if (msg.session && msg.session.lastTurn) {
-          setStatus(t("ready"));
-          if (msg.session.reply) void playReplyTts(msg.session.reply, msg.session.sessionId);
+        if (endsTurn) {
+          if (!isRecording && sessionState !== "LOGGED") setStatus(t("ready"));
+          autoPlayReply(msg.session.reply, msg.session.sessionId);
         }
       }
     };
@@ -812,7 +850,54 @@
       if (isRecording && socket === turnSocket && sentFrameCount > 0) {
         turnMissedWsFrames = true;
       }
+      // end_turn went out on this socket but no answer came back: recover via REST.
+      if (pendingVoiceTurn && pendingVoiceTurn.socket === socket) {
+        void recoverPendingVoiceTurn();
+      }
     };
+  }
+
+  // ---------- Voice turn sent over WS, waiting for its answer ----------
+  function clearPendingVoiceTurn() {
+    if (pendingVoiceTurn && pendingVoiceTurn.timer) clearTimeout(pendingVoiceTurn.timer);
+    pendingVoiceTurn = null;
+    updateSaveButton();
+  }
+
+  function startPendingVoiceTurn(chunks, durationMs) {
+    clearPendingVoiceTurn();
+    const turn = { socket: ws, chunks, durationMs, gotFinal: false, epoch: sessionEpoch, timer: null };
+    turn.timer = setTimeout(() => {
+      if (pendingVoiceTurn !== turn) return;
+      // Drop the stuck socket so a late answer cannot double-render, then use REST.
+      connectSttSocket(true);
+    }, VOICE_TURN_TIMEOUT_MS);
+    pendingVoiceTurn = turn;
+    updateSaveButton();
+  }
+
+  async function recoverPendingVoiceTurn() {
+    const turn = pendingVoiceTurn;
+    if (!turn) return;
+    clearPendingVoiceTurn();
+    if (turn.epoch !== sessionEpoch) return;
+    clearThinkingBubble();
+    if (turn.gotFinal) {
+      // The transcript reached us, so the server took the turn; only the reply was lost.
+      clearDraftFarmerBubble();
+      setStatus(t("offline"));
+      return;
+    }
+    await sendRestClipFallback(mergeInt16Buffers(turn.chunks), turn.durationMs);
+  }
+
+  function autoPlayReply(reply, sid) {
+    // Never talk over an open mic; the Listen button still plays it later.
+    if (!reply || isRecording) {
+      if (reply) lastReply = reply;
+      return;
+    }
+    void playReplyTts(reply, sid);
   }
 
   function mergeInt16Buffers(chunks) {
@@ -855,9 +940,9 @@
       }
       if (payload.state) {
         renderSession(payload.state);
-        if (payload.state.reply) void playReplyTts(payload.state.reply, payload.state.sessionId);
+        autoPlayReply(payload.state.reply, payload.state.sessionId);
       }
-      if (sessionState !== "LOGGED") setStatus(t("ready"));
+      if (sessionState !== "LOGGED" && !isRecording) setStatus(t("ready"));
     } catch {
       if (reqEpoch !== sessionEpoch) return;
       clearDraftFarmerBubble();
@@ -866,16 +951,62 @@
   }
 
   // ---------- Capture ----------
+  // Called synchronously inside the press, so Safari lets the context run.
+  function primeCaptureCtxInGesture() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      if (!captureCtx || captureCtx.state === "closed") {
+        captureCtx = new AudioCtx({ sampleRate: 16000 });
+        workletLoadedFor = null;
+      }
+      if (captureCtx.state !== "running") captureCtx.resume().catch(() => {});
+    } catch {
+      captureCtx = null;
+    }
+  }
+
   async function ensureCaptureCtx(preferDeviceRate) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error("no-audio-context");
     if (captureCtx && captureCtx.state !== "closed" && !(preferDeviceRate && captureCtx.sampleRate === 16000)) {
-      if (captureCtx.state === "suspended") await captureCtx.resume();
+      if (captureCtx.state !== "running") await captureCtx.resume().catch(() => {});
       return captureCtx;
     }
     if (captureCtx && captureCtx.state !== "closed") await captureCtx.close().catch(() => {});
     captureCtx = preferDeviceRate ? new AudioCtx() : new AudioCtx({ sampleRate: 16000 });
     workletLoadedFor = null;
     return captureCtx;
+  }
+
+  // One addModule per context, shared by overlapping presses.
+  function loadWorklet(ctx) {
+    if (workletLoadedFor === ctx) return Promise.resolve();
+    if (workletLoading && workletLoading.ctx === ctx) return workletLoading.promise;
+    const promise = ctx.audioWorklet.addModule("/audio-worklet.js").then(
+      () => {
+        workletLoadedFor = ctx;
+        workletLoading = null;
+      },
+      (err) => {
+        workletLoading = null;
+        throw err;
+      },
+    );
+    workletLoading = { ctx, promise };
+    return promise;
+  }
+
+  // Stops only this attempt's stream; a newer recording may own the globals.
+  function dropStaleStream(stream) {
+    for (const tr of stream.getTracks()) tr.stop();
+    if (mediaStream === stream) mediaStream = null;
+  }
+
+  function captureErrorText(err) {
+    const name = err && err.name;
+    if (name === "NotAllowedError" || name === "SecurityError" || name === "NotFoundError") return t("micDenied");
+    return t("sttDown");
   }
 
   function teardownGraph() {
@@ -957,8 +1088,7 @@
     if (isRecording) return;
     if (isAgentSpeaking) stopPlayback();
     unlockMobileAudio();
-    // Resume inside the user gesture; Safari refuses later.
-    if (captureCtx && captureCtx.state === "suspended") captureCtx.resume().catch(() => {});
+    primeCaptureCtxInGesture();
     vibrate(25);
 
     const mySeq = ++recordingSeq;
@@ -975,7 +1105,12 @@
     setStatus(t("pttStarting"));
 
     if (!ws || ws.readyState !== WebSocket.OPEN) connectSttSocket();
+    // Armed now, so a hung permission prompt or slow mic cannot record forever.
+    autoStopTimer = setTimeout(() => {
+      void stopRecording();
+    }, MAX_RECORD_MS);
 
+    let attemptStream = null;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -985,36 +1120,33 @@
           echoCancellation: true,
         },
       });
+      attemptStream = stream;
       if (!isRecording || mySeq !== recordingSeq) {
-        for (const tr of stream.getTracks()) tr.stop();
+        dropStaleStream(stream);
         return;
       }
       mediaStream = stream;
 
       let ctx = await ensureCaptureCtx(false);
       try {
-        if (workletLoadedFor !== ctx) {
-          await ctx.audioWorklet.addModule("/audio-worklet.js");
-          workletLoadedFor = ctx;
-        }
+        await loadWorklet(ctx);
         if (!isRecording || mySeq !== recordingSeq) {
-          teardownGraph();
+          dropStaleStream(stream);
           return;
         }
         buildGraph(ctx, stream, mySeq);
       } catch (err) {
-        // Some browsers (Firefox) refuse a 16 kHz context fed by a 48 kHz mic.
-        // The worklet resamples, so retry once at the device rate.
         if (!isRecording || mySeq !== recordingSeq) {
-          teardownGraph();
+          dropStaleStream(stream);
           return;
         }
-        if (ctx.sampleRate === 16000) {
+        // Firefox refuses a 16 kHz context fed by a 48 kHz mic (NotSupportedError).
+        // The worklet resamples, so retry once at the device rate. Other errors bubble up.
+        if (ctx.sampleRate === 16000 && err && err.name === "NotSupportedError") {
           ctx = await ensureCaptureCtx(true);
-          await ctx.audioWorklet.addModule("/audio-worklet.js");
-          workletLoadedFor = ctx;
+          await loadWorklet(ctx);
           if (!isRecording || mySeq !== recordingSeq) {
-            teardownGraph();
+            dropStaleStream(stream);
             return;
           }
           buildGraph(ctx, stream, mySeq);
@@ -1025,40 +1157,59 @@
 
       setStatus(t("listening"));
       startWaveform();
-      autoStopTimer = setTimeout(() => {
-        void stopRecording();
-      }, MAX_RECORD_MS);
-    } catch {
-      if (mySeq === recordingSeq) {
+    } catch (err) {
+      if (attemptStream) dropStaleStream(attemptStream);
+      if (mySeq === recordingSeq && isRecording) {
+        console.warn("Mic capture failed:", err && err.name, err && err.message);
         isRecording = false;
         tapLatched = false;
+        if (autoStopTimer) {
+          clearTimeout(autoStopTimer);
+          autoStopTimer = null;
+        }
         teardownGraph();
         clearDraftFarmerBubble();
         resetRecordingUi();
-        setStatus(t("micDenied"));
+        setStatus(captureErrorText(err));
         openTypeBox();
       }
     }
   }
 
-  async function stopRecording() {
-    if (!isRecording) return;
+  function endCapture() {
     isRecording = false;
     tapLatched = false;
+    pressStartedRecording = false;
     if (autoStopTimer) {
       clearTimeout(autoStopTimer);
       autoStopTimer = null;
     }
+    teardownGraph();
+    resetRecordingUi();
+    if (captureCtx && captureCtx.state === "running") captureCtx.suspend().catch(() => {});
+  }
+
+  // Leaving the chat, hiding the app or starting over throws the clip away instead of sending half a sentence.
+  function cancelRecording() {
+    if (!isRecording) return;
+    endCapture();
+    if (ws && wsReady && ws.readyState === WebSocket.OPEN && turnSocket === ws && sentFrameCount > 0) {
+      ws.send(JSON.stringify({ type: "cancel" }));
+    }
+    turnPcmChunks = [];
+    clearDraftFarmerBubble();
+    setStatus(t("ready"));
+  }
+
+  async function stopRecording() {
+    if (!isRecording) return;
     const elapsedMs = performance.now() - recordStartedAt;
     lastTurnDurationMs = Math.round(elapsedMs);
     vibrate(25);
 
     // Send every captured frame before the socket hears end_turn.
     flushPendingFrames(true);
-
-    teardownGraph();
-    resetRecordingUi();
-    if (captureCtx && captureCtx.state === "running") captureCtx.suspend().catch(() => {});
+    endCapture();
 
     const socketOk = ws && wsReady && ws.readyState === WebSocket.OPEN;
     if (elapsedMs < MIN_RECORD_MS || turnPcmChunks.length === 0) {
@@ -1070,7 +1221,9 @@
 
     if (!turnMissedWsFrames && socketOk && turnSocket === ws && sentFrameCount === turnPcmChunks.length) {
       setStatus(t("processing"));
+      if (draftFarmerBubble) showDraftFarmerBubble(t("processing"));
       ws.send(JSON.stringify({ type: "end_turn" }));
+      startPendingVoiceTurn(turnPcmChunks, elapsedMs);
     } else {
       if (socketOk && sentFrameCount > 0) ws.send(JSON.stringify({ type: "cancel" }));
       await sendRestClipFallback(mergeInt16Buffers(turnPcmChunks), elapsedMs);
@@ -1080,7 +1233,7 @@
   // ---------- Text turns ----------
   async function sendTextTurn(text) {
     const trimmed = text.trim();
-    if (!trimmed || isSendingTurn || isRecording) return;
+    if (!trimmed || isSendingTurn || isRecording || pendingVoiceTurn) return;
     const reqEpoch = sessionEpoch;
     isSendingTurn = true;
     updateSaveButton();
@@ -1104,9 +1257,9 @@
       const session = await resp.json();
       if (reqEpoch !== sessionEpoch) return;
       clearThinkingBubble();
-      setStatus(t("ready"));
       renderSession(session);
-      if (session.reply) void playReplyTts(session.reply, session.sessionId);
+      if (sessionState !== "LOGGED") setStatus(t("ready"));
+      autoPlayReply(session.reply, session.sessionId);
     } catch {
       if (reqEpoch === sessionEpoch) {
         clearThinkingBubble();
@@ -1124,22 +1277,31 @@
     sessionEpoch += 1;
     isSendingTurn = false;
     const reqEpoch = sessionEpoch;
-    if (isRecording) await stopRecording();
+    cancelRecording();
+    clearPendingVoiceTurn();
     stopPlayback();
+    clearThinkingBubble();
+    clearDraftFarmerBubble();
+    updateSaveButton();
     setStatus(t("connecting"));
-    let resp;
+    let session = null;
     try {
-      resp = await fetch("/api/session/reset", {
+      const resp = await fetch("/api/session/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lang: speechLang() }),
       });
+      if (resp.ok) session = await resp.json();
     } catch {
-      if (reqEpoch === sessionEpoch) setStatus(t("offline"));
+      session = null;
+    }
+    if (reqEpoch !== sessionEpoch) return;
+    if (!session || !session.report || !session.sessionId) {
+      // Offline, server error, or a captive portal answering with HTML.
+      setStatus(t("offline"));
       return;
     }
-    if (resp.ok && reqEpoch === sessionEpoch) {
-      const session = await resp.json();
+    {
       lastReply = null;
       prevFieldValues = {};
       wasEscalated = false;
@@ -1150,8 +1312,6 @@
       renderSession(session);
       setStatus(t("ready"));
       connectSttSocket(true);
-    } else if (reqEpoch === sessionEpoch) {
-      setStatus(t("offline"));
     }
   }
 
@@ -1165,6 +1325,7 @@
   elPttBtn.addEventListener("pointerdown", (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
+    if (!e.isPrimary) return; // a second finger must not stop the recording
     try {
       elPttBtn.setPointerCapture(e.pointerId);
     } catch {
@@ -1185,7 +1346,8 @@
     if (!pressStartedRecording) return;
     pressStartedRecording = false;
     if (!isRecording) return;
-    if (performance.now() - pressStartedAt >= HOLD_THRESHOLD_MS) {
+    // Hold counts only once the mic is live; a release before that latches instead of discarding.
+    if (micLive && performance.now() - pressStartedAt >= HOLD_THRESHOLD_MS) {
       void stopRecording();
     } else {
       tapLatched = true;
@@ -1200,6 +1362,11 @@
   });
 
   elPttBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // A held Enter auto-repeats clicks; only the first press counts.
+  elPttBtn.addEventListener("keydown", (e) => {
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+  });
 
   // Keyboard (Enter / Space) produces a click with detail 0.
   elPttBtn.addEventListener("click", (e) => {
@@ -1261,7 +1428,7 @@
   $("text-fallback-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const val = elTextInput.value;
-    if (!val.trim() || isSendingTurn || isRecording) return;
+    if (!val.trim() || isSendingTurn || isRecording || pendingVoiceTurn) return;
     elTextInput.value = "";
     void sendTextTurn(val);
   });
@@ -1279,7 +1446,10 @@
   window.addEventListener("hashchange", applyView);
   window.addEventListener("popstate", applyView);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && isRecording) void stopRecording();
+    if (document.hidden) {
+      cancelRecording();
+      stopPlayback();
+    }
   });
 
   registerServiceWorker();
