@@ -41,6 +41,12 @@
       listen: "Listen",
       noSpeech: "(No speech heard)",
       you: "You",
+      callListening: "Listening…",
+      callThinking: "Checking…",
+      callSpeaking: "Speaking…",
+      callMuted: "Muted",
+      callHint: "Tap orb to interrupt",
+      callRetry: "Didn't catch that. Please say it again.",
     },
     hi: {
       pttIdle: "बोलने के लिए दबाएँ",
@@ -63,6 +69,12 @@
       listen: "सुनें",
       noSpeech: "(कोई आवाज़ नहीं सुनी)",
       you: "आप",
+      callListening: "सुन रहा है…",
+      callThinking: "देख रहा है…",
+      callSpeaking: "बोल रहा है…",
+      callMuted: "माइक बंद है",
+      callHint: "रोकने के लिए गोले को दबाएँ",
+      callRetry: "सुनाई नहीं दिया। फिर से बोलें।",
     },
   };
 
@@ -115,6 +127,20 @@
   let isSendingTurn = false;
   let prevFieldValues = {};
   let wasEscalated = false;
+  let lastFieldDeltas = [];
+
+  // Live call (hands-free) state
+  let callActive = false;
+  let callState = "listening";
+  let callMuted = false;
+  let callSeq = 0;
+  let callStream = null;
+  let callNodes = [];
+  let callTimerId = null;
+  let callStartedAt = 0;
+  let callDeltaTimer = null;
+  let callWakeLock = null;
+  let vad = null;
   const renderedReplyIds = new Set();
 
   const $ = (id) => document.getElementById(id);
@@ -151,6 +177,24 @@
   const elTextInput = $("text-fallback-input");
   const elTypeBtn = $("btn-focus-type");
   const elSaveBtn = $("btn-save-log");
+  const elViewCall = $("view-call");
+  const elCallTimer = $("call-timer");
+  const elCallOrb = $("call-orb");
+  const elCallOrbCore = elCallOrb.querySelector(".orb-core");
+  const elCallOrbRing = elCallOrb.querySelector(".orb-ring-a");
+  const elCallState = $("call-state");
+  const elCallHint = $("call-hint");
+  const elCallCaption = $("call-caption");
+  const elCallDelta = $("call-delta");
+  const elCallAlert = $("call-alert");
+  const elCallMute = $("call-mute");
+  const elCallReportBtn = $("call-report");
+  const elCallFieldsPill = $("call-fields-pill");
+  const elCallFieldsCount = $("call-fields-count");
+  const elCallSheet = $("call-sheet");
+  const elCallBackdrop = $("call-backdrop");
+  const elCallFieldsGrid = $("call-fields-grid");
+  const elCallReportCount = $("call-report-count");
 
   const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const uiLang = () => (elLangSelect.value.startsWith("hi") ? "hi" : "en");
@@ -198,20 +242,24 @@
   // ---------- Views (hash routed so Android back works) ----------
   function currentView() {
     const h = location.hash.replace("#", "");
+    if (h === "call") return callActive ? "call" : "chat";
     return h === "chat" || h === "officer" ? h : "home";
   }
 
   function applyView() {
     const view = currentView();
+    if (view !== "call" && callActive) endCall({ navigate: false });
     elHero.hidden = view !== "home";
     elViewFarmer.hidden = view !== "chat";
+    elViewCall.hidden = view !== "call";
     elViewOfficer.hidden = view !== "officer";
     elBack.hidden = view === "home";
     elLedgerToggle.hidden = view !== "chat";
     document.body.classList.toggle("in-chat", view === "chat");
+    document.body.classList.toggle("in-call", view === "call");
     document.body.classList.toggle("in-officer", view === "officer");
     document.body.classList.toggle("in-home", view === "home");
-    if (view !== "chat") {
+    if (view !== "chat" && view !== "call") {
       cancelRecording();
       stopPlayback();
     }
@@ -255,6 +303,8 @@
     elEscBanner.lang = lang;
     elAlertTitle.textContent = t("alertTitle");
     elAlertPinText.textContent = t("alertTitle");
+    elCallAlert.textContent = t("alertTitle");
+    elViewCall.lang = lang;
     elListenLabel.textContent = t("listening");
     refreshPttLabel();
   }
@@ -449,6 +499,10 @@
     isAgentSpeaking = speaking;
     elPttBtn.classList.toggle("speaking", speaking);
     refreshPttLabel();
+    if (callActive) {
+      if (speaking) setCallState("speaking");
+      else if (callState === "speaking") setCallState(callMuted ? "muted" : "listening");
+    }
   }
 
   function stopPlayback() {
@@ -584,6 +638,8 @@
     }
     elEscBanner.hidden = !active;
     elAlertPin.hidden = !active;
+    elCallAlert.hidden = !active;
+    if (active) elCallDelta.hidden = true;
     elReportCard.classList.toggle("is-escalated", active);
     elLedgerToggle.classList.toggle("is-alert", active);
     wasEscalated = active;
@@ -594,6 +650,7 @@
     elFieldsGrid.innerHTML = "";
     let filledCount = 0;
     const nextFieldValues = {};
+    const fieldDeltas = [];
 
     for (const [key, label] of FIELD_ORDER) {
       const fv = session.report[key] || { missing: true };
@@ -605,6 +662,7 @@
       const prevDisp = prevFieldValues[key];
       const wasUpdated = changedSet.has(key) && !fv.missing;
       const hasOldValueDiff = Boolean(wasUpdated && prevDisp && curDisp && prevDisp !== curDisp);
+      if (hasOldValueDiff) fieldDeltas.push(`${label}: ${prevDisp} → ${curDisp}`);
 
       const card = document.createElement("div");
       card.className = "field-card";
@@ -650,8 +708,15 @@
     }
 
     prevFieldValues = nextFieldValues;
+    lastFieldDeltas = fieldDeltas;
     elReportCount.textContent = String(filledCount);
     elLedgerSummary.textContent = `${filledCount}/6 fields`;
+
+    // Same cards in the live-call sheet (plain DOM clones, no listeners on them).
+    elCallFieldsGrid.innerHTML = "";
+    for (const node of elFieldsGrid.children) elCallFieldsGrid.appendChild(node.cloneNode(true));
+    elCallReportCount.textContent = String(filledCount);
+    elCallFieldsCount.textContent = `${filledCount}/6 fields`;
   }
 
   function updateSaveButton() {
@@ -1086,7 +1151,7 @@
   }
 
   async function startRecording() {
-    if (isRecording) return;
+    if (isRecording || callActive) return;
     if (isAgentSpeaking) stopPlayback();
     unlockMobileAudio();
     primeCaptureCtxInGesture();
@@ -1321,6 +1386,333 @@
     elTypeBtn.setAttribute("aria-expanded", "true");
   }
 
+  // ---------- Live call: hands-free turns with browser-side VAD ----------
+  // Own starting values (see contracts/call-mode.md); tune on a real phone in the field.
+  const FRAME_MS = 32; // worklet frame = 512 samples at 16 kHz
+  const VAD_MIN_THRESHOLD = 0.015;
+  const VAD_START_FRAMES = 3;
+  const VAD_PREROLL_FRAMES = 10;
+  const VAD_END_SILENCE_FRAMES = 22;
+  const VAD_MIN_SPEECH_FRAMES = 13;
+  const VAD_MAX_FRAMES = Math.round(MAX_RECORD_MS / FRAME_MS);
+  const VAD_RESUME_GRACE_MS = 300;
+  const CALL_STATE_COPY = {
+    listening: "callListening",
+    thinking: "callThinking",
+    speaking: "callSpeaking",
+    muted: "callMuted",
+  };
+
+  function resetVad() {
+    const floor = vad ? vad.floor : 0.005;
+    vad = {
+      floor,
+      loudRun: 0,
+      quietRun: 0,
+      inSpeech: false,
+      speechFrames: 0,
+      preroll: [],
+      chunks: [],
+      frameCount: 0,
+      ignoreUntil: performance.now() + VAD_RESUME_GRACE_MS,
+    };
+  }
+
+  function setCallState(state) {
+    callState = state;
+    elCallOrb.dataset.state = state;
+    elCallState.textContent = t(CALL_STATE_COPY[state] || "callListening");
+    elCallHint.textContent = state === "speaking" ? t("callHint") : "\u00a0";
+    elCallOrbRing.style.transform = "";
+    elCallOrbCore.style.transform = "";
+    if (state === "listening") resetVad();
+  }
+
+  function setCallCaption(text, { farmer = false, lang = "" } = {}) {
+    elCallCaption.textContent = text || "";
+    elCallCaption.classList.toggle("is-farmer", farmer);
+    if (lang && lang.startsWith("hi")) elCallCaption.setAttribute("lang", "hi");
+    else elCallCaption.removeAttribute("lang");
+  }
+
+  function showCallDelta() {
+    if (callDeltaTimer) clearTimeout(callDeltaTimer);
+    if (wasEscalated || lastFieldDeltas.length === 0) {
+      elCallDelta.hidden = true;
+      return;
+    }
+    elCallDelta.textContent = lastFieldDeltas.join(" · ");
+    elCallDelta.hidden = false;
+    callDeltaTimer = setTimeout(() => {
+      elCallDelta.hidden = true;
+    }, 3000);
+  }
+
+  function openCallSheet(open) {
+    elCallSheet.hidden = !open;
+    elCallBackdrop.hidden = !open;
+    elCallReportBtn.setAttribute("aria-expanded", String(open));
+    elCallFieldsPill.setAttribute("aria-expanded", String(open));
+  }
+
+  function updateCallTimer() {
+    const s = Math.floor((performance.now() - callStartedAt) / 1000);
+    elCallTimer.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function onCallFrame(buffer, rms) {
+    if (!callActive || !vad || callState !== "listening") return;
+    if (performance.now() < vad.ignoreUntil) return;
+
+    vad.frameCount += 1;
+    if (vad.frameCount % 3 === 0) {
+      // Orb breathes with the voice: scale 1.00 -> 1.14, updated about every 96 ms.
+      const scale = 1 + Math.min(0.14, rms * 2.5);
+      elCallOrbRing.style.transform = `scale(${(scale + 0.12).toFixed(3)})`;
+      elCallOrbCore.style.transform = `scale(${scale.toFixed(3)})`;
+    }
+
+    const threshold = Math.max(VAD_MIN_THRESHOLD, vad.floor * 3);
+    const loud = rms > threshold;
+
+    if (!vad.inSpeech) {
+      if (!loud) vad.floor = vad.floor * 0.95 + rms * 0.05;
+      vad.preroll.push(buffer);
+      if (vad.preroll.length > VAD_PREROLL_FRAMES) vad.preroll.shift();
+      vad.loudRun = loud ? vad.loudRun + 1 : 0;
+      if (vad.loudRun >= VAD_START_FRAMES) {
+        vad.inSpeech = true;
+        vad.chunks = vad.preroll.slice();
+        vad.preroll = [];
+        vad.speechFrames = vad.loudRun;
+        vad.quietRun = 0;
+        setCallCaption("…", { farmer: true });
+      }
+      return;
+    }
+
+    vad.chunks.push(buffer);
+    if (loud) {
+      vad.speechFrames += 1;
+      vad.quietRun = 0;
+    } else {
+      vad.quietRun += 1;
+    }
+
+    if (vad.quietRun >= VAD_END_SILENCE_FRAMES && vad.speechFrames < VAD_MIN_SPEECH_FRAMES) {
+      // A cough or a door bang, not a sentence.
+      const floor = vad.floor;
+      resetVad();
+      vad.floor = floor;
+      vad.ignoreUntil = 0;
+      setCallCaption("");
+      return;
+    }
+    if (vad.quietRun >= VAD_END_SILENCE_FRAMES || vad.chunks.length >= VAD_MAX_FRAMES) {
+      void sendCallTurn(vad.chunks);
+    }
+  }
+
+  async function sendCallTurn(chunks) {
+    const mySeq = callSeq;
+    const reqEpoch = sessionEpoch;
+    setCallState("thinking");
+    vad = null; // nothing is collected while thinking
+    const durationMs = chunks.length * FRAME_MS;
+
+    const fd = new FormData();
+    fd.append("audio_file", new Blob([mergeInt16Buffers(chunks)], { type: "application/octet-stream" }), "clip.pcm");
+    fd.append("lang", elLangSelect.value);
+    fd.append("isRawPcm", "true");
+    if (sessionId) fd.append("sessionId", sessionId);
+
+    const stale = () => !callActive || mySeq !== callSeq || reqEpoch !== sessionEpoch;
+    let payload = null;
+    try {
+      const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
+      if (resp.ok) payload = await resp.json();
+    } catch {
+      payload = null;
+    }
+    if (stale()) return;
+
+    const text = payload && payload.turn_final ? String(payload.turn_final.text || "").trim() : "";
+    if (!payload || !text) {
+      setCallCaption(payload ? t("callRetry") : t("offline"));
+      setCallState(callMuted ? "muted" : "listening");
+      return;
+    }
+
+    appendFarmerMessage(text, "call", durationMs);
+    setCallCaption(text, { farmer: true });
+
+    if (payload.state) {
+      renderSession(payload.state);
+      showCallDelta();
+      const reply = payload.state.reply;
+      if (reply && reply.text) {
+        setCallCaption(reply.text, { lang: reply.lang || "" });
+        await playReplyTts(reply, payload.state.sessionId);
+      }
+    }
+    if (!stale() && callState === "thinking") setCallState(callMuted ? "muted" : "listening");
+  }
+
+  function buildCallGraph(ctx, stream, mySeq) {
+    const source = ctx.createMediaStreamSource(stream);
+    const hp1 = ctx.createBiquadFilter();
+    hp1.type = "highpass";
+    hp1.frequency.value = 130;
+    hp1.Q.value = 0.707;
+    const hp2 = ctx.createBiquadFilter();
+    hp2.type = "highpass";
+    hp2.frequency.value = 130;
+    hp2.Q.value = 0.707;
+    const worklet = new AudioWorkletNode(ctx, "pcm-frames");
+    worklet.port.onmessage = (evt) => {
+      if (mySeq !== callSeq || !evt.data) return;
+      onCallFrame(evt.data.buffer, evt.data.rms || 0);
+    };
+    const silentGain = ctx.createGain();
+    silentGain.gain.value = 0;
+    source.connect(hp1);
+    hp1.connect(hp2);
+    hp2.connect(worklet);
+    worklet.connect(silentGain);
+    silentGain.connect(ctx.destination);
+    callNodes = [source, hp1, hp2, worklet, silentGain];
+  }
+
+  function releaseCallAudio() {
+    for (const node of callNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // Already disconnected
+      }
+      if (node.port) node.port.onmessage = null;
+    }
+    callNodes = [];
+    if (callStream) {
+      for (const tr of callStream.getTracks()) tr.stop();
+      callStream = null;
+    }
+    if (captureCtx && captureCtx.state === "running") captureCtx.suspend().catch(() => {});
+  }
+
+  async function startCall() {
+    if (callActive || isRecording || isSendingTurn || pendingVoiceTurn) return;
+    unlockMobileAudio();
+    primeCaptureCtxInGesture();
+    stopPlayback();
+
+    const mySeq = ++callSeq;
+    callActive = true;
+    callMuted = false;
+    vad = null;
+    elCallMute.setAttribute("aria-pressed", "false");
+    elCallMute.setAttribute("aria-label", "Mute mic");
+    setCallCaption("");
+    elCallDelta.hidden = true;
+    elCallAlert.hidden = !wasEscalated;
+    openCallSheet(false);
+    goTo("call");
+    setCallState("thinking");
+    elCallState.textContent = t("pttStarting");
+
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true, echoCancellation: true },
+      });
+      if (!callActive || mySeq !== callSeq) {
+        for (const tr of stream.getTracks()) tr.stop();
+        return;
+      }
+      callStream = stream;
+      let ctx = await ensureCaptureCtx(false);
+      try {
+        await loadWorklet(ctx);
+        if (!callActive || mySeq !== callSeq) return;
+        buildCallGraph(ctx, stream, mySeq);
+      } catch (err) {
+        if (!(ctx.sampleRate === 16000 && err && err.name === "NotSupportedError")) throw err;
+        ctx = await ensureCaptureCtx(true);
+        await loadWorklet(ctx);
+        if (!callActive || mySeq !== callSeq) return;
+        buildCallGraph(ctx, stream, mySeq);
+      }
+    } catch (err) {
+      if (stream && stream !== callStream) for (const tr of stream.getTracks()) tr.stop();
+      if (mySeq === callSeq && callActive) {
+        console.warn("Call mic failed:", err && err.name, err && err.message);
+        endCall({ navigate: true });
+        setStatus(captureErrorText(err));
+        openTypeBox();
+      }
+      return;
+    }
+
+    callStartedAt = performance.now();
+    updateCallTimer();
+    callTimerId = setInterval(updateCallTimer, 1000);
+    vibrate(25);
+    setCallState("listening");
+    try {
+      if (navigator.wakeLock) callWakeLock = await navigator.wakeLock.request("screen");
+    } catch {
+      callWakeLock = null;
+    }
+  }
+
+  function endCall({ navigate = true } = {}) {
+    if (!callActive) return;
+    callActive = false;
+    callSeq += 1;
+    vad = null;
+    releaseCallAudio();
+    stopPlayback();
+    if (callTimerId) clearInterval(callTimerId);
+    callTimerId = null;
+    if (callDeltaTimer) clearTimeout(callDeltaTimer);
+    openCallSheet(false);
+    if (callWakeLock) {
+      callWakeLock.release().catch(() => {});
+      callWakeLock = null;
+    }
+    vibrate(25);
+    if (navigate) goTo("chat");
+  }
+
+  function toggleCallMute() {
+    callMuted = !callMuted;
+    if (callStream) for (const tr of callStream.getAudioTracks()) tr.enabled = !callMuted;
+    elCallMute.setAttribute("aria-pressed", String(callMuted));
+    elCallMute.setAttribute("aria-label", callMuted ? "Unmute mic" : "Mute mic");
+    if (callMuted && callState === "listening") setCallState("muted");
+    else if (!callMuted && callState === "muted") setCallState("listening");
+  }
+
+  $("btn-live-call").addEventListener("click", () => void startCall());
+  $("call-end").addEventListener("click", () => endCall({ navigate: true }));
+  $("call-use-ptt").addEventListener("click", () => endCall({ navigate: true }));
+  elCallMute.addEventListener("click", toggleCallMute);
+  elCallOrb.addEventListener("click", () => {
+    if (callState === "speaking") stopPlayback();
+    else if (callState === "muted") toggleCallMute();
+  });
+  elCallReportBtn.addEventListener("click", () => openCallSheet(elCallSheet.hidden));
+  elCallFieldsPill.addEventListener("click", () => openCallSheet(elCallSheet.hidden));
+  elCallBackdrop.addEventListener("click", () => openCallSheet(false));
+  let sheetStartY = null;
+  elCallSheet.addEventListener("pointerdown", (e) => {
+    sheetStartY = e.clientY;
+  });
+  elCallSheet.addEventListener("pointerup", (e) => {
+    if (sheetStartY !== null && e.clientY - sheetStartY > 60) openCallSheet(false);
+    sheetStartY = null;
+  });
+
   // ---------- Event wiring ----------
   // One button: hold >= 350 ms then release = hold-to-talk; quick tap = latch on, tap again to send.
   elPttBtn.addEventListener("pointerdown", (e) => {
@@ -1456,6 +1848,7 @@
   window.addEventListener("popstate", applyView);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      endCall({ navigate: true });
       cancelRecording();
       stopPlayback();
     }
