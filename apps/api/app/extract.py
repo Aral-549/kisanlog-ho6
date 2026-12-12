@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import UTC, date, datetime
 from typing import Any
@@ -28,6 +29,8 @@ from app.schemas import (
     FieldValue,
     HistoryEntry,
 )
+
+logger = logging.getLogger(__name__)
 
 _CONFIRM_WORDS = frozenset(
     {
@@ -113,6 +116,14 @@ def make_field_value(
     )
 
 
+_GENERIC_SYMPTOM_CUES = frozenset({"problem", "samasya", "समस्या", "kharab", "खराब", "nuksan", "नुकसान"})
+_ASK_WORDS = re.compile(
+    r"(?:\b(?:kya|kaun|kaunsi|kitn\w*|kaise|kab|bata\w*|what|which|how|when|tell)\b"
+    r"|क्या|कौन|कितन|कैसे|कब|बता)",
+    flags=re.I,
+)
+
+
 def _extract_symptom_heuristic(norm_text: str, lang: str) -> tuple[str | None, str | None]:
     symptom_cues = (
         "peel", "पील", "yellow", "murjha", "मुरझा", "wilt", "sookh", "सूख", "dry",
@@ -126,7 +137,13 @@ def _extract_symptom_heuristic(norm_text: str, lang: str) -> tuple[str | None, s
     hits: list[str] = []
     for clause in clauses:
         low = clause.lower().strip()
-        if any(c in low for c in symptom_cues):
+        specific = any(c in low for c in symptom_cues if c not in _GENERIC_SYMPTOM_CUES)
+        generic = any(c in low for c in _GENERIC_SYMPTOM_CUES)
+        # "Samasya / problem" alone names no symptom when it sits in a question or a request
+        # ("kaun si fasal hai, kitne hisse mein samasya hai?", "apni samasya bataen").
+        if generic and not specific and ("?" in low or _ASK_WORDS.search(low)):
+            continue
+        if specific or generic:
             sanitized, _ = sanitize_symptom(clause.strip(), lang=lang)
             if sanitized:
                 hits.append(sanitized)
@@ -266,6 +283,35 @@ def _coerce_llm_value(field: FieldName, raw_val: Any, raw_str: str | None, norm_
     return str(raw_val)
 
 
+# Punctuation only; Devanagari vowel signs are not \w, so \W-based stripping would split words.
+_MATCH_PUNCT = re.compile(r"[\"'\u201c\u201d\u2018\u2019.,!?\u0964\u0965;:()\[\]{}\u2026\-\u2013\u2014/]")
+
+
+def _norm_for_match(text: str) -> str:
+    return " ".join(_MATCH_PUNCT.sub(" ", text.casefold()).split())
+
+
+def is_grounded(raw_evidence: str, *texts: str) -> bool:
+    """True when the LLM's quoted evidence actually occurs in what the farmer said.
+
+    Whole phrase match, or at least 60% of its words (len >= 2) present as words.
+    """
+    raw = _norm_for_match(raw_evidence or "")
+    if not raw:
+        return False
+    hay = " ".join(_norm_for_match(t) for t in texts if t)
+    if not hay:
+        return False
+    if raw in hay:
+        return True
+    tokens = [tok for tok in raw.split() if len(tok) >= 2]
+    if not tokens:
+        return False
+    hay_tokens = set(hay.split())
+    hits = sum(1 for tok in tokens if tok in hay_tokens)
+    return hits / len(tokens) >= 0.6
+
+
 async def extract_turn_patch(
     *,
     llm: LlmGateway,
@@ -358,6 +404,14 @@ async def extract_turn_patch(
             if is_correction_turn and entry.get("changed") is not True:
                 continue
             raw_str = str(entry.get("raw") or val)
+            if not is_grounded(raw_str, norm_text, transcript_raw):
+                # The model filled a field the farmer never spoke (e.g. from a question). Drop it.
+                logger.info(
+                    "pipeline_stage=extract_grounding session=%s field=%s dropped=ungrounded",
+                    session_id,
+                    fname,
+                )
+                continue
             coerced = _coerce_llm_value(fname, val, raw_str, norm_text)  # type: ignore[arg-type]
             if coerced is not None:
                 changes[fname] = CorrectionChange(changed=True, value=coerced, raw=raw_str)  # type: ignore[index]

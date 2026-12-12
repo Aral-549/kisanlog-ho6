@@ -90,6 +90,13 @@ resolved — it's just hidden until the next rewrite.
 - **Regression case added:** pending. Probe `probe_b1.py` (review scratch) shows 1 REST re-post and no stuck bubble; a frozen golden case still has to be written by a separate pass.
 - **Status:** fixed
 
+## 2026-12-12 — Extractor invented crop, symptom and area from a question-only turn
+- **Symptom:** In a Live call test the clip held only the app's own greeting question ("कौन सी फसल है, लक्षण क्या हैं और कितने हिस्से में समस्या है?"). The report filled `crop=wheat`, `symptom=yellowing leaves`, `area_affected=2 acre` and flagged an outbreak.
+- **Root cause:** `extract_turn_patch` trusted every non-empty LLM field without checking its `raw` evidence against the transcript; separately `_extract_symptom_heuristic` treated the generic word "samasya/समस्या" inside a question or request as a symptom.
+- **Stage/module:** `apps/api/app/extract.py` (`extract_turn_patch`, new `is_grounded`, `_extract_symptom_heuristic`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case13_question_only_transcript_yields_no_llm_fields`, `test_golden_case14_devanagari_evidence_is_kept`
+- **Status:** fixed (golden cases pass; real-model probe `work/probe_grounding.py`: question-only turn fills nothing, two real answers still fill 4 fields each)
+
 ## 2026-12-12 — Frontend v2 review minors M1-M10
 - **Symptom:** Held Enter toggled recording (M1); a stale press stopped the next press's mic (M2); a 350-700 ms press before the mic was live did nothing (M3); a non-JSON 200 on reset hung on "Connecting…" (M4); leaving chat or hiding the app sent half a sentence and played the reply elsewhere (M5); a reply played over a live mic and removed its bubble (M6); browser speech could leave "speaking" stuck and blob URLs leaked (M7); every capture error said "mic blocked" (M8); first Safari press could stay suspended (M9); second finger stopped recording, no timeout on a hung permission prompt, raw upstream errors in the status line (M10).
 - **Root cause:** See `work/adversarial-frontend-v2.md` for each sequence.

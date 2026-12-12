@@ -1192,3 +1192,56 @@ def test_golden_case10_field_notebook_theme_and_ws_resilience_guards() -> None:
     assert re.findall(r"https?://[^\s\"')]+", styles_css) == []
     app_urls = re.findall(r"https?://[^\s\"')]+", app_js)
     assert all(u == "http://www.w3.org/2000/svg" for u in app_urls)
+
+
+# ---------------------------------------------------------------------------
+# Case #13/#14: LLM fields must be grounded in the transcript (2026-12-12 call turn)
+# ---------------------------------------------------------------------------
+
+
+async def test_golden_case13_question_only_transcript_yields_no_llm_fields(tmp_path: Path) -> None:
+    cfg = Settings(SQLITE_PATH=tmp_path / "reports.db", DEMO_MODE=False, AWS_BEDROCK_ENABLED=False)
+    gw = LlmGateway(cfg)
+    gw.complete_json = AsyncMock(  # type: ignore[method-assign]
+        return_value={
+            "intent": "add_info",
+            "crop": {"changed": True, "value": "wheat", "raw": "wheat"},
+            "symptom": {"changed": True, "value": "yellowing leaves", "raw": "yellowing leaves"},
+            "area_affected": {"changed": True, "value": "2 acre", "raw": "2 acre"},
+        }
+    )
+    patch_res = await extract_turn_patch(
+        llm=gw,
+        session_id="sess-question-only",
+        report=_empty_report(),
+        transcript_raw="नमस्ते, अपनी फसल की समस्या बताएँ। कौन सी फसल है, लक्षण क्या हैं और कितने हिस्से में समस्या है?",
+        mode="extract",
+        last_asked_field=None,
+        lang="hi-IN",
+    )
+    assert "crop" not in patch_res.changes
+    assert "symptom" not in patch_res.changes
+    assert "area_affected" not in patch_res.changes
+
+
+async def test_golden_case14_devanagari_evidence_is_kept(tmp_path: Path) -> None:
+    cfg = Settings(SQLITE_PATH=tmp_path / "reports.db", DEMO_MODE=False, AWS_BEDROCK_ENABLED=False)
+    gw = LlmGateway(cfg)
+    gw.complete_json = AsyncMock(  # type: ignore[method-assign]
+        return_value={
+            "intent": "add_info",
+            "crop": {"changed": True, "value": "wheat", "raw": "गेहूं"},
+            "symptom": {"changed": True, "value": "पत्ते पीले", "raw": "पत्ते पीले"},
+        }
+    )
+    patch_res = await extract_turn_patch(
+        llm=gw,
+        session_id="sess-deva",
+        report=_empty_report(),
+        transcript_raw="मेरे गेहूं के पत्ते पीले हो रहे हैं",
+        mode="extract",
+        last_asked_field=None,
+        lang="hi-IN",
+    )
+    assert "crop" in patch_res.changes
+    assert "symptom" in patch_res.changes
