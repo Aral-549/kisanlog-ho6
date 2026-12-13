@@ -779,6 +779,7 @@ const bootKisanLog = () => {
         sessionId: targetSessionId || sessionId || "",
         lang,
       });
+      if (reply.phrase) qs.set("phrase", reply.phrase);
       const resp = await fetch(`/api/tts?${qs.toString()}`);
       if (!resp.ok) throw new Error(`TTS ${resp.status}`);
       blob = await resp.blob();
@@ -1058,6 +1059,8 @@ const bootKisanLog = () => {
 
     if (session.reply) {
       lastReply = session.reply;
+      // The first reply of a session is the fixed greeting; /api/tts can rebuild it from the phrase.
+      if (!session.lastTurn) lastReply = { ...session.reply, phrase: "greeting" };
       const skipGreeting = suppressInitialGreeting && !session.lastTurn && elChatMessages.children.length > 0;
       if (!skipGreeting) appendAssistantMessage(session);
     }

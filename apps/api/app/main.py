@@ -40,6 +40,7 @@ from app.schemas import (
     HealthResponse,
     MetricsResponse,
     OutbreakCluster,
+    DemoFarmerRequest,
     SessionResetRequest,
     SessionView,
     TextTurnRequest,
@@ -190,12 +191,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     officer_router, require_officer = officer_auth(cfg.OFFICER_PASSWORD)
     app.include_router(officer_router)
 
-    @app.get("/api/officer/demo-hint")
-    async def officer_demo_hint() -> dict[str, str | None]:
-        # Off by default. Set OFFICER_SHOW_PASSWORD=1 for a judged demo; the password stays out of git.
-        pw = cfg.OFFICER_PASSWORD.strip()
-        show = cfg.OFFICER_SHOW_PASSWORD and len(pw) >= 10
-        return {"password": pw if show else None}
+    @app.post("/api/demo/farmer", dependencies=[Depends(require_officer)])
+    async def demo_farmer(body: DemoFarmerRequest) -> dict[str, str]:
+        # One synthetic farmer, all turns in this process: a serverless instance switch
+        # between turns can no longer lose the session (it used to surface as a 409).
+        sess = dialog.create_session(lang=body.lang, block=body.block)
+        for text in body.turns:
+            await dialog.process_turn(
+                session_id=sess.session_id,
+                request_id=None,
+                transcript_raw=text,
+                stt_path="text",
+                lang=body.lang,
+            )
+        return {"sessionId": sess.session_id}
     officer_only = [Depends(require_officer)]
 
     @app.get("/api/metrics", response_model=MetricsResponse, dependencies=officer_only)
@@ -329,7 +338,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             pair = sess.replies.get(replyId)
             if pair:
                 text_to_speak, tts_lang = pair
-        elif phrase in {"greeting", "escalation", "deflection"}:
+        # A fixed phrase is also the fallback when a serverless instance does not hold the
+        # session (the page-load greeting used to answer 404 there).
+        if not text_to_speak and phrase in {"greeting", "escalation", "deflection"}:
             tts_lang = lang
             if phrase == "greeting":
                 text_to_speak = get_greeting(lang)
