@@ -1886,3 +1886,11 @@ html { scroll-behavior: smooth; }
 .saved-card { background: var(--accent-forest-soft); border: 1px solid var(--accent-forest); border-radius: 16px; padding: 16px; margin: 12px 0; }
 .saved-card dl div, .my-reports dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line-hairline); }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .login-card { animation: none; } }
+
+.splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--bg-page); background: linear-gradient(150deg, var(--accent-forest), var(--accent-forest-hover)); animation: splash-out .6s var(--ease-out) 1.6s forwards; }
+.splash img { background: var(--bg-page); border-radius: 28px; padding: 12px; animation: splash-pop .8s var(--ease-out) both; }
+.splash strong { font: 700 2.4rem var(--font-display); animation: splash-pop .8s var(--ease-out) .2s both; }
+.splash span { animation: splash-pop .8s var(--ease-out) .4s both; }
+@keyframes splash-pop { from { opacity: 0; transform: translateY(20px) scale(.85); } }
+@keyframes splash-out { to { opacity: 0; transform: scale(1.06); visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .splash { display: none; } }
