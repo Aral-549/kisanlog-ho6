@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Annotated
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from app.config import Settings, get_settings
 from app.dialog import DialogManager
@@ -27,7 +28,7 @@ from app.schemas import (
     TextTurnRequest,
 )
 from app.store import ReportStore
-from app.stt_proxy import handle_stt_websocket, transcribe_clip_rest
+from app.stt_proxy import handle_stt_websocket, language_options, reply_language, transcribe_clip_rest
 from app.templates import get_deflection_reply, get_escalation_message, get_greeting
 
 logger = logging.getLogger(__name__)
@@ -161,7 +162,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             pruneConfigured=bool(cfg.PRUNE_API_KEY and cfg.PRUNE_MODEL),
             awsBedrockEnabled=cfg.AWS_BEDROCK_ENABLED,
             awsSessionValid=await llm.check_aws_session(),
+            streamingAvailable=not bool(os.environ.get("VERCEL")),
+            temporaryStorage=bool(os.environ.get("VERCEL")),
         )
+
+    @app.get("/project-source")
+    async def project_source() -> RedirectResponse:
+        return RedirectResponse("https://github.com/Aral-549/kisanlog-ho6")
 
     @app.get("/api/metrics", response_model=MetricsResponse)
     async def metrics() -> MetricsResponse:
@@ -182,10 +189,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sess = dialog.create_session(lang=req.lang)
         return dialog.initial_view(sess)
 
+    @app.get("/api/session/{session_id}", response_model=SessionView)
+    async def session_snapshot(session_id: str) -> SessionView:
+        sess = dialog.sessions.get(session_id)
+        if not sess:
+            raise HTTPException(status_code=404, detail="Session expired; start a new report")
+        return dialog.snapshot(sess)
+
     @app.post("/api/turn-text", response_model=SessionView)
     async def turn_text(body: TextTurnRequest) -> SessionView:
+        if body.sessionId and body.sessionId not in dialog.sessions:
+            raise HTTPException(status_code=409, detail="Session expired; start a new report")
         return await dialog.process_turn(
             session_id=body.sessionId,
+            request_id=body.requestId,
             transcript_raw=body.text,
             stt_path="text",
             lang=body.lang,
@@ -197,7 +214,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sessionId: Annotated[str | None, Form()] = None,
         lang: Annotated[str, Form()] = "hi-IN,en-IN",
         isRawPcm: Annotated[bool, Form()] = False,
+        requestId: Annotated[str | None, Form(max_length=100)] = None,
     ) -> dict:
+        if sessionId and sessionId not in dialog.sessions:
+            raise HTTPException(status_code=409, detail="Session expired; start a new report")
+        try:
+            language_options(lang)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         raw = await audio_file.read()
         if len(raw) > MAX_BODY_BYTES:
             raise HTTPException(
@@ -223,9 +247,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detail={"code": "STT_UNAVAILABLE", "message": f"REST STT failed: {exc}"},
             ) from exc
 
-        speech_lang = detected or lang.split(",")[0].strip() or "hi-IN"
+        speech_lang = reply_language(detected, lang)
         view = await dialog.process_turn(
             session_id=sessionId,
+            request_id=requestId,
             transcript_raw=transcript,
             stt_path="rest",
             lang=speech_lang,
@@ -310,6 +335,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     static_files = {
         "/": ("index.html", "text/html; charset=utf-8"),
         "/index.html": ("index.html", "text/html; charset=utf-8"),
+        "/logo.svg": ("logo.svg", "image/svg+xml"),
+        "/icon-192.png": ("icon-192.png", "image/png"),
+        "/icon-512.png": ("icon-512.png", "image/png"),
         "/app.js": ("app.js", "application/javascript; charset=utf-8"),
         "/audio-worklet.js": ("audio-worklet.js", "application/javascript; charset=utf-8"),
         "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),

@@ -84,7 +84,7 @@ async def test_full_demo_script_and_delta_correction_preserves_other_fields(tmp_
         lang="hi-IN",
     )
     assert "dawa" not in e2.reply.text.lower()
-    assert "कृषि अधिकारी" in e2.reply.text or "agriculture officer" in e2.reply.text.lower()
+    assert "अधिकारी" in e2.reply.text or "agriculture officer" in e2.reply.text.lower()
 
     # Officer queue returns flagged report FIRST
     reports = store.list_reports()

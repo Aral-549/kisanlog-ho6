@@ -18,14 +18,12 @@ def get_greeting(lang: str = "hi-IN") -> str:
 def get_escalation_message(lang: str = "hi-IN") -> str:
     if _is_hi(lang):
         return (
-            "आपकी बताई समस्या प्रकोप के चेतावनी संकेत से मिलती है। "
-            "कृपया अभी अपने स्थानीय कृषि अधिकारी से संपर्क करें। "
-            "आपकी रिपोर्ट चिह्नित कर दी गई है।"
+            "आपकी बताई समस्या की समीक्षा के लिए आपकी रिपोर्ट पर एक संकेत लगाया गया है। "
+            "यह निदान नहीं है और किसी अधिकारी को सूचना नहीं भेजी गई है।"
         )
     return (
-        "What you described matches an outbreak warning sign. "
-        "Please contact your local agriculture officer now. "
-        "Your report has been flagged."
+        "Your report is flagged for agriculture officer review. "
+        "This is not a diagnosis, and no notification has been sent."
     )
 
 

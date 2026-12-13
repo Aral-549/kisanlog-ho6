@@ -1,6 +1,8 @@
 # KisanLog · Voice Crop-Health Log for Farmers (HackOdisha 6.0 · PS1)
 
-Voice-first crop-health intake agent built on the **Gnani API Platform** (**Prisma v3.0** streaming + REST STT, **Evon v3.5** LLM, **Timbre v3.0** TTS) with **AWS Bedrock Converse** (`boto3`) optional secondary escalation verification and fallback, plus **Prune** gateway routing support.
+Voice-first crop-health intake agent built on the **Gnani API Platform** (**Prisma v3.0** streaming + REST STT, **Evon v3.5** LLM, **Timbre v3.0** TTS) with competition mode enabled by default. Competition mode disables optional AWS/Prune paths even when their keys are present.
+
+See [the frontend and voice implementation notes](docs/frontend-voice.md) for Windows PowerShell commands, the verified language contracts, browser tests, and deployment limitations.
 
 ## Quickstart
 

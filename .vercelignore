@@ -1,0 +1,16 @@
+# Never upload secrets or local state; secrets go in Vercel env vars.
+.env
+.env.*
+!.env.example
+**/.venv
+**/__pycache__
+**/*.pyc
+work
+docs
+*.pdf
+apps/web/tsconfig.tsbuildinfo
+apps/api/tests
+
+.vscode
+*.bundle
+apps/web/tests

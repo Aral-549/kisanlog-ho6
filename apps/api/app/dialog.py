@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
@@ -70,6 +71,8 @@ class ActiveSession:
     turns: list[VoiceTurn] = field(default_factory=list)
     questions_asked: int = 0
     last_asked_field: FieldName | None = None
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    completed_requests: dict[str, SessionView] = field(default_factory=dict)
     replies: dict[str, tuple[str, str]] = field(default_factory=dict)  # replyId -> (text, lang)
 
 
@@ -224,7 +227,28 @@ class DialogManager:
             denies_outbreak=denies_outbreak,
         )
 
-    async def process_turn(
+    async def process_turn(self, *, request_id: str | None = None, **kwargs: Any) -> SessionView:
+        # Serialize a session and deduplicate retries shared by WS and REST.
+        sess = self.get_or_create(kwargs.get("session_id"), lang=kwargs.get("lang", "hi-IN"))
+        kwargs["session_id"] = sess.session_id
+        async with sess.lock:
+            if request_id and request_id in sess.completed_requests:
+                return sess.completed_requests[request_id].model_copy(deep=True)
+            if sess.state == "LOGGED":
+                return self.snapshot(sess)
+            view = await self._process_turn(**kwargs)
+            if request_id:
+                sess.completed_requests[request_id] = view.model_copy(deep=True)
+                if len(sess.completed_requests) > 100:
+                    del sess.completed_requests[next(iter(sess.completed_requests))]
+            return view
+
+    def snapshot(self, sess: ActiveSession) -> SessionView:
+        text = get_full_readback(sess.report, sess.lang)
+        return SessionView(sessionId=sess.session_id, state=sess.state,
+                           report=sess.report, reply=self._build_reply(sess, text))
+
+    async def _process_turn(
         self,
         *,
         session_id: str | None,

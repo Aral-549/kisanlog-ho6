@@ -323,6 +323,7 @@ class LlmGateway:
             "temperature": 0.0,
             "max_tokens": max_tokens,
             "reasoning_effort": "none",
+            "stream": False,
         }
         try:
             async with httpx.AsyncClient(timeout=timeout_seconds) as client:

@@ -1,0 +1,10 @@
+# Runtime deps for the Vercel Python function (api/index.py).
+# Mirrors apps/api/pyproject.toml minus the local-only server (uvicorn) and botocore[crt].
+fastapi>=0.115.0
+websockets>=13.0
+httpx>=0.27.0
+pydantic>=2.9.0
+python-dotenv>=1.0.1
+python-multipart>=0.0.12
+openai>=1.50.0
+boto3>=1.35.0
