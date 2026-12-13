@@ -3075,12 +3075,23 @@ const bootKisanLog = () => {
 
   registerServiceWorker();
   applyCopy();
+  // /#login (linked from other pages) opens the sign-in sheet on the Farmer tab. The hash is cleared at once,
+  // so the landing page stays the history entry behind chat and Back never returns to a login URL.
+  const openLoginFromHash = location.hash === "#login";
   // A direct /#chat visit without a name shows the landing page first.
-  if (!localStorage.getItem(USER_KEY) && location.hash && location.hash !== "#officer") {
+  if (openLoginFromHash || (!localStorage.getItem(USER_KEY) && location.hash && location.hash !== "#officer")) {
     history.replaceState(null, "", location.pathname + location.search);
   }
   applyView();
   void startNewReport();
+  if (openLoginFromHash) {
+    // Same choice as the Start voice log button: a signed-in farmer goes straight to chat.
+    if (localStorage.getItem(USER_KEY)) enterChat();
+    else {
+      setRole("farmer");
+      openLoginSheet();
+    }
+  }
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootKisanLog);
 else bootKisanLog();

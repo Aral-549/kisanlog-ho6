@@ -343,6 +343,7 @@
     });
     cls(S.empty, "is-on", visible === 0);
     cls(S.graphEmpty, "is-on", visible === 0);
+    cls(S.center, "is-empty", visible === 0);
     S.feedCount.textContent = visible + " of " + S.logs.length;
     cls(S.scope, "is-on", S.hub != null);
     if (S.hub != null) S.scopeText.textContent = labelFor(S.groupBy) + ": " + hubText(S.hub);
