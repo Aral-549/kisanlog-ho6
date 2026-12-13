@@ -749,6 +749,11 @@
     void refreshOfficerLog();
   }
 
+  function filterOfficerCards() {
+    const q = $("officer-search").value.trim().toLowerCase();
+    for (const card of elOfficerList.querySelectorAll(".officer-card")) card.hidden = !card.textContent.toLowerCase().includes(q);
+  }
+
   // ---------- My saved reports (kept in this browser) ----------
   const userKey = () => `kisanlog-reports:${localStorage.getItem("kisanlog-user") || ""}`;
   function savedReports() {
@@ -811,6 +816,14 @@
     }
     if (!Array.isArray(reports)) return;
     elOfficerCount.textContent = String(reports.length);
+    const flaggedCount = reports.filter((r) => r.escalation && r.escalation.flagged).length;
+    $("officer-stats").replaceChildren(...[["Total reports", reports.length], ["Need review", flaggedCount], ["Not flagged", reports.length - flaggedCount]].map(([label, value]) => {
+      const box = document.createElement("div");
+      const num = document.createElement("strong"); num.textContent = value;
+      const cap = document.createElement("span"); cap.textContent = label;
+      box.append(num, cap);
+      return box;
+    }));
     if (elViewOfficer.hidden) return;
 
     elOfficerList.innerHTML = "";
@@ -821,6 +834,7 @@
       elOfficerList.appendChild(p);
       return;
     }
+    queueMicrotask(filterOfficerCards);
     for (const rep of reports) {
       const flagged = Boolean(rep.escalation && rep.escalation.flagged);
       const card = document.createElement("article");
@@ -852,6 +866,7 @@
       }
       card.appendChild(dl);
 
+      card.dataset.flagged = String(flagged);
       const ruleStr = (rep.escalation?.matchedRules || [])
         .map((r) => `${r.ruleId} (${(r.sourceIds || []).join(", ")})`)
         .join(" · ");
@@ -1922,14 +1937,31 @@
     localStorage.setItem("kisanlog-user", `${name}|${$("login-village").value.trim()}`);
     setLocked(false);
     renderMyReports();
+    renderProfile();
   });
   $("btn-logout").addEventListener("click", () => {
     localStorage.removeItem("kisanlog-user");
     location.hash = "";
     location.reload();
   });
+  function renderProfile() {
+    const [name = "", village = ""] = (localStorage.getItem("kisanlog-user") || "").split("|");
+    $("profile-name").textContent = name;
+    $("profile-village").textContent = village || "Village not added";
+    $("profile-initial").textContent = (name[0] || "K").toUpperCase();
+  }
+  $("officer-search").addEventListener("input", filterOfficerCards);
+  const onScroll = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const p = elHero.hidden || max <= 0 ? 0 : Math.min(1, window.scrollY / max);
+    $("sunset").style.setProperty("--p", p.toFixed(3));
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("hashchange", onScroll);
+
   setLocked(!localStorage.getItem("kisanlog-user"));
   renderMyReports();
+  renderProfile();
 
   if (!prefersReducedMotion() && "IntersectionObserver" in window) {
     const seen = new IntersectionObserver((entries) => entries.forEach((en) => en.target.classList.toggle("in-view", en.isIntersecting)), { threshold: 0.12 });
@@ -1942,27 +1974,3 @@
   void startNewReport();
 })();
 
-(() => {
-  "use strict";
-  const fields = [["Crop","Paddy"],["Sowing date","1 November 2026"],["Growth stage","Tillering"],["Symptom","Yellow leaves"],["Area affected","2 acres"],["Since when","2 weeks"]];
-  const instructions = ["Start by filling the report from this example.", "All six details are filled. Now correct only the area.", "Area corrected to 5 acres. The other five details are unchanged.", "Review all six details. Nothing has been saved.", "Example confirmed locally. No report was saved to the server."];
-  const actions = ["1. Fill example report", "2. Change area to 5 acres", "3. Review the details", "4. Confirm example", "Example complete"];
-  let step = 0;
-  const $ = (id) => document.getElementById(id);
-  function render() {
-    $("demo-fields").replaceChildren();
-    fields.forEach(([label,value],i) => {
-      const wrap = document.createElement("div");
-      const dt = document.createElement("dt"); dt.textContent = label;
-      const dd = document.createElement("dd"); dd.textContent = step ? value : "Not provided yet";
-      if (i === 4 && step >= 2) { wrap.className = "corrected"; const old = document.createElement("del"); old.textContent = "2 acres"; dd.replaceChildren(old,document.createTextNode(" → 5 acres · Corrected")); }
-      wrap.append(dt,dd); $("demo-fields").append(wrap);
-    });
-    $("demo-status").textContent = ["Not started","6 / 6 details","Area corrected","Ready to confirm","Example confirmed"][step];
-    $("demo-instruction").textContent = instructions[step];
-    $("demo-next").textContent = actions[step]; $("demo-next").disabled = step === 4;
-  }
-  $("demo-next").addEventListener("click",() => { step = Math.min(4,step + 1); render(); });
-  $("demo-reset").addEventListener("click",() => { step = 0; render(); });
-  render();
-})();

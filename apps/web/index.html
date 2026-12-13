@@ -65,6 +65,7 @@
           </button>
         </div>
       </div>
+    <details id="profile" class="profile"><summary aria-label="Your profile"><span id="profile-initial">K</span></summary><div class="profile-menu"><strong id="profile-name"></strong><span id="profile-village"></span><button id="btn-logout" type="button" class="chip">Log out</button></div></details>
     </header>
 
     <!-- View 1: landing -->
@@ -79,6 +80,7 @@
         <small>Demo sign-in: no password. Do not use it to protect private data.</small>
       </form>
     </div>
+    <div id="sunset" class="sunset" aria-hidden="true"><i></i></div>
     <main id="landing-hero" class="view view-hero">
       <svg class="hero-contours" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <g fill="none" stroke="#E4DEC9" stroke-width="1.5">
@@ -152,17 +154,13 @@
         <div class="section-heading"><p class="eyebrow">FROM FIELD TO RECORD</p><h2 id="how-heading">A conversation, in three simple steps.</h2></div>
         <ol class="steps-grid"><li><span class="step-number">01 / SPEAK</span><h3>Start with what you see.</h3><p>Describe your crop and what has changed. A short conversation gathers the details.</p></li><li><span class="step-number">02 / REVIEW</span><h3>Get every detail right.</h3><p>Read or listen to the summary. Say a correction whenever a detail needs changing.</p></li><li><span class="step-number">03 / SAVE</span><h3>Keep a clearer record.</h3><p>Confirm your report. Concerning signs are flagged for officer review.</p></li></ol>
       </section>
-      <section id="example" class="landing-section demo-section" aria-labelledby="demo-heading">
-        <div class="demo-intro"><p class="eyebrow">TRY A LITTLE FIELD NOTE</p><h2 id="demo-heading">Say it. Change it.<br>Check it.</h2><p>This example runs only on your screen. It uses no microphone, service credits or saved records.</p><blockquote>“Paddy, sown on 1 November 2026, at tillering. Yellow leaves over 2 acres, for 2 weeks.”</blockquote><p id="demo-instruction" role="status">Start by filling the report from this example.</p><div class="demo-actions"><button id="demo-next" class="btn btn-primary" type="button">1. Fill example report</button><button id="demo-reset" class="btn btn-secondary" type="button">Reset example</button></div></div>
-        <div class="demo-report"><div class="paper-head"><span>EXAMPLE REPORT</span><span id="demo-status">Not started</span></div><dl id="demo-fields" class="example-fields"></dl><p class="demo-flag">This example contains no whole-field or rapid-spread sign, so no deterministic review flag is shown. A changed area alone is not an outbreak diagnosis.</p></div>
-      </section>
     </main>
 
     <!-- View 2: chat -->
     <main id="view-farmer" class="view view-chat" hidden>
       <div class="column chat-column">
         <p id="status-pill" class="status-line" role="status">Connecting…</p>
-        <div class="my-reports"><details id="my-reports"><summary>My saved reports (<span id="my-count">0</span>)</summary><div id="my-list"></div></details><button id="btn-logout" type="button" class="chip">Log out</button></div>
+        <div class="my-reports"><details id="my-reports"><summary>My saved reports (<span id="my-count">0</span>)</summary><div id="my-list"></div></details></div>
         <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
 
         <section id="report-card" class="report-card" aria-label="Crop report">
@@ -331,6 +329,8 @@
           </div>
           <button id="reset-demo-btn" type="button" class="btn btn-secondary btn-small">Reset demo</button>
         </header>
+        <div id="officer-stats" class="officer-stats"></div>
+        <input id="officer-search" class="officer-search" type="search" placeholder="Search by crop, symptom or farmer" aria-label="Search reports">
         <div id="officer-list" class="officer-list"></div>
         <p id="metrics-chip" class="muted metrics">LLM calls: 0</p>
       </div>
