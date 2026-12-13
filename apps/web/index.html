@@ -6,12 +6,17 @@
     <meta name="theme-color" content="#FAF7F0" />
     <meta name="description" content="Speak from the field. Log crop problems in 20 seconds." />
     <title>KisanLog · Voice crop log</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
-  <body>
-    <div class="splash" aria-hidden="true"><img src="/logo.svg" alt="" width="112" height="112"><strong>KisanLog</strong><span lang="hi">खेत की बात, आसान रिपोर्ट।</span></div>
+  <body class="in-home">
+    <div class="splash" aria-hidden="true">
+      <img src="/logo.svg" alt="" width="112" height="112" />
+      <strong>KisanLog</strong>
+      <span lang="hi">खेत की बात, आसान रिपोर्ट।</span>
+    </div>
+
     <header class="topbar">
       <div class="topbar-inner">
         <button id="btn-back" type="button" class="icon-btn" aria-label="Back" hidden>
@@ -19,6 +24,7 @@
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
+
         <a class="brand" href="/" id="brand-link">
           <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
@@ -60,32 +66,80 @@
             </select>
           </label>
 
+          <a href="/officer" class="text-link officer-portal-link">Officer portal</a>
+
           <button id="tab-officer" hidden type="button" class="text-link">
             Officer view <span class="count-badge" id="officer-count">0</span>
           </button>
+
+          <details id="profile" class="profile">
+            <summary aria-label="Your profile"><span id="profile-initial">K</span></summary>
+            <div class="profile-menu">
+              <div class="profile-meta">
+                <strong id="profile-name">Farmer</strong>
+                <span id="profile-village" class="muted">Village not added</span>
+              </div>
+              <hr class="menu-sep" />
+              <a href="/officer" class="menu-link">Officer portal</a>
+              <button id="btn-logout" type="button" class="chip menu-logout">Log out</button>
+            </div>
+          </details>
         </div>
       </div>
-    <details id="profile" class="profile"><summary aria-label="Your profile"><span id="profile-initial">K</span></summary><div class="profile-menu"><strong id="profile-name"></strong><span id="profile-village"></span><button id="btn-logout" type="button" class="chip">Log out</button></div></details>
     </header>
 
-    <!-- View 1: landing -->
+    <!-- Sign-in modal -->
     <div id="login" class="login" role="dialog" aria-modal="true" aria-labelledby="login-title" hidden>
       <form id="login-form" class="login-card">
-        <img src="/logo.svg" alt="" width="64" height="64">
-        <h2 id="login-title">Welcome to KisanLog</h2>
-        <p lang="hi">खेत की बात, आसान रिपोर्ट।</p>
-        <label>Your name<input id="login-name" required maxlength="40" autocomplete="name"></label>
-        <label>Village (optional)<input id="login-village" maxlength="40"></label>
-        <button class="btn btn-primary" type="submit">Continue</button>
-        <small>Demo sign-in: no password. Do not use it to protect private data.</small>
+        <div class="login-brand">
+          <img src="/logo.svg" alt="" width="56" height="56" />
+          <span class="login-badge">Voice Crop-Health Log</span>
+        </div>
+        <div class="login-head">
+          <h2 id="login-title">Welcome to KisanLog</h2>
+          <p class="login-hindi" lang="hi">खेत की बात, आसान रिपोर्ट।</p>
+          <p class="login-sub">Sign in with your name to keep saved field reports on this device.</p>
+        </div>
+        <div class="login-fields">
+          <label for="login-name">
+            <span>Your name</span>
+            <input id="login-name" required maxlength="40" autocomplete="name" placeholder="e.g. Ramesh Kumar" />
+          </label>
+          <label for="login-village">
+            <span>Village <em class="opt-tag">(optional)</em></span>
+            <input id="login-village" maxlength="40" placeholder="e.g. Sundargarh, Odisha" />
+          </label>
+        </div>
+        <button class="btn btn-primary login-submit" type="submit">Continue to field log</button>
+        <div class="login-foot">
+          <small>Demo sign-in: no password required. Do not store sensitive personal records.</small>
+          <a href="/officer" class="login-officer-link">Agriculture officer sign-in →</a>
+        </div>
       </form>
     </div>
-    <div id="farm" class="farm" aria-hidden="true">
-      <svg class="farm-layer far" viewBox="0 0 1200 300" preserveAspectRatio="none"><path d="M0 150 C200 90 380 190 600 140 S1000 70 1200 130 V300 H0Z"/></svg>
-      <svg class="farm-layer mid" viewBox="0 0 1200 300" preserveAspectRatio="none"><path d="M0 190 C220 140 420 230 650 180 S1000 130 1200 180 V300 H0Z"/><g class="rows"><path d="M0 230 C300 200 700 250 1200 215"/><path d="M0 255 C300 225 700 275 1200 240"/></g></svg>
-      <svg class="farm-layer near" viewBox="0 0 1200 300" preserveAspectRatio="none"><path d="M0 245 C250 215 520 275 800 235 S1100 215 1200 240 V300 H0Z"/></svg>
-      <span class="leaf l-a"></span><span class="leaf l-b"></span><span class="leaf l-c"></span><span class="leaf l-d"></span>
+
+    <!-- Landing-only farmland parallax -->
+    <div id="farm" class="farm" aria-hidden="true" hidden>
+      <svg class="farm-layer far" viewBox="0 0 1200 300" preserveAspectRatio="none">
+        <path d="M0 150 C200 90 380 190 600 140 S1000 70 1200 130 V300 H0Z" />
+      </svg>
+      <svg class="farm-layer mid" viewBox="0 0 1200 300" preserveAspectRatio="none">
+        <path d="M0 190 C220 140 420 230 650 180 S1000 130 1200 180 V300 H0Z" />
+        <g class="rows">
+          <path d="M0 230 C300 200 700 250 1200 215" />
+          <path d="M0 255 C300 225 700 275 1200 240" />
+        </g>
+      </svg>
+      <svg class="farm-layer near" viewBox="0 0 1200 300" preserveAspectRatio="none">
+        <path d="M0 245 C250 215 520 275 800 235 S1100 215 1200 240 V300 H0Z" />
+      </svg>
+      <span class="leaf l-a"></span>
+      <span class="leaf l-b"></span>
+      <span class="leaf l-c"></span>
+      <span class="leaf l-d"></span>
     </div>
+
+    <!-- View 1: landing -->
     <main id="landing-hero" class="view view-hero">
       <svg class="hero-contours" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <g fill="none" stroke="#E4DEC9" stroke-width="1.5">
@@ -105,6 +159,7 @@
 
       <div class="hero-wrap">
         <div class="hero-copy">
+          <p class="eyebrow-pill">10 Indian languages · Outdoor wind filter · Instant officer alert</p>
           <h1 class="hero-title">
             Speak from the field. Log crop health
             <em class="hero-accent">in <span class="underlined">20&nbsp;seconds.<svg class="hand-underline" viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M3 9 C45 3 95 3 140 7 S185 11 197 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></span></em>
@@ -112,17 +167,18 @@
           <p class="hero-hindi" lang="hi">खेत से बोलकर फसल की परेशानी दर्ज करें — कोई लंबा फॉर्म नहीं।</p>
           <p class="hero-sub">Just talk. KisanLog fills your crop report, and you can correct anything by voice.</p>
 
-        <div class="hero-actions">
-          <button id="btn-start-voice-log" type="button" class="btn btn-primary">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="9" y="2" width="6" height="12" rx="3" />
-              <path d="M5 10a7 7 0 0 0 14 0" />
-              <line x1="12" y1="17" x2="12" y2="22" />
-            </svg>
-            Start voice log
-          </button>
-          <button id="btn-hero-officer" hidden type="button" class="btn btn-secondary">Officer dashboard</button>
-        </div>
+          <div class="hero-actions">
+            <button id="btn-start-voice-log" type="button" class="btn btn-primary">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0" />
+                <line x1="12" y1="17" x2="12" y2="22" />
+              </svg>
+              Start voice log
+            </button>
+            <a href="/officer" class="btn btn-secondary">Officer dashboard</a>
+            <button id="btn-hero-officer" hidden type="button" class="btn btn-secondary">Officer dashboard</button>
+          </div>
         </div>
 
         <figure id="replay" class="replay" aria-label="Example replay: a farmer reports yellow paddy, corrects the area from 2 to 5 acres, and the report is flagged as a possible outbreak">
@@ -156,16 +212,49 @@
       </div>
 
       <section id="how-it-works" class="landing-section" aria-labelledby="how-heading">
-        <div class="section-heading"><p class="eyebrow">FROM FIELD TO RECORD</p><h2 id="how-heading">A conversation, in three simple steps.</h2></div>
-        <ol class="steps-grid"><li><span class="step-number">01 / SPEAK</span><h3>Start with what you see.</h3><p>Describe your crop and what has changed. A short conversation gathers the details.</p></li><li><span class="step-number">02 / REVIEW</span><h3>Get every detail right.</h3><p>Read or listen to the summary. Say a correction whenever a detail needs changing.</p></li><li><span class="step-number">03 / SAVE</span><h3>Keep a clearer record.</h3><p>Confirm your report. Concerning signs are flagged for officer review.</p></li></ol>
+        <div class="section-heading">
+          <p class="eyebrow">FROM FIELD TO RECORD</p>
+          <h2 id="how-heading">A conversation, in three simple steps.</h2>
+        </div>
+        <ol class="steps-grid">
+          <li>
+            <span class="step-number">01 / SPEAK</span>
+            <h3>Start with what you see.</h3>
+            <p>Describe your crop and what has changed. A short conversation gathers the details.</p>
+          </li>
+          <li>
+            <span class="step-number">02 / REVIEW</span>
+            <h3>Get every detail right.</h3>
+            <p>Read or listen to the summary. Say a correction whenever a detail needs changing.</p>
+          </li>
+          <li>
+            <span class="step-number">03 / SAVE</span>
+            <h3>Keep a clearer record.</h3>
+            <p>Confirm your report. Concerning signs are flagged for officer review.</p>
+          </li>
+        </ol>
       </section>
     </main>
 
     <!-- View 2: chat -->
     <main id="view-farmer" class="view view-chat" hidden>
       <div class="column chat-column">
-        <p id="status-pill" class="status-line" role="status">Connecting…</p>
-        <div class="my-reports"><details id="my-reports"><summary>My saved reports (<span id="my-count">0</span>)</summary><div id="my-list"></div></details></div>
+        <div class="chat-status-bar">
+          <p id="status-pill" class="status-line" role="status">Connecting…</p>
+        </div>
+
+        <div class="my-reports">
+          <details id="my-reports" class="my-reports-card">
+            <summary>
+              <span>My saved reports (<span id="my-count">0</span>)</span>
+              <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </summary>
+            <div id="my-list" class="my-reports-list"></div>
+          </details>
+        </div>
+
         <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
 
         <section id="report-card" class="report-card" aria-label="Crop report">
@@ -335,7 +424,7 @@
           <button id="reset-demo-btn" type="button" class="btn btn-secondary btn-small">Reset demo</button>
         </header>
         <div id="officer-stats" class="officer-stats"></div>
-        <input id="officer-search" class="officer-search" type="search" placeholder="Search by crop, symptom or farmer" aria-label="Search reports">
+        <input id="officer-search" class="officer-search" type="search" placeholder="Search by crop, symptom or farmer" aria-label="Search reports" />
         <div id="officer-list" class="officer-list"></div>
         <p id="metrics-chip" class="muted metrics">LLM calls: 0</p>
       </div>
