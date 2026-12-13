@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from app.audio_quality import verify_reason
 from app.config import Settings
 from app.escalation import build_escalation_decision, load_escalation_rules
 from app.extract import apply_patch, extract_turn_patch, is_grounded, strip_bot_echo
@@ -18,6 +19,7 @@ from app.llm import LlmGateway
 from app.normalize import normalize_transcript
 from app.schemas import (
     AreaValue,
+    CaseReceipt,
     DialogState,
     FieldName,
     FieldReport,
@@ -30,6 +32,7 @@ from app.schemas import (
 )
 from app.store import ReportStore
 from app.templates import (
+    get_case_receipt,
     get_deflection_reply,
     get_delta_readback,
     get_deny_all_reply,
@@ -62,6 +65,14 @@ def _utc_now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _mark_verify(report: FieldReport, changed_fields: list[FieldName], reason: str | None) -> None:
+    """Flag fields filled from a noisy or low-confidence turn (field-radar R9-R10)."""
+    for name in changed_fields:
+        fv: FieldValue = getattr(report, name)
+        fv.lowConfidence = reason is not None
+        fv.verifyReason = reason
+
+
 @dataclass
 class ActiveSession:
     session_id: str
@@ -84,19 +95,25 @@ class DialogManager:
         self.store = store
         self.llm = llm
         self.sessions: dict[str, ActiveSession] = {}
-        self._farmer_seq = 0
+        self._farmer_seq = store.max_farmer_seq()
 
     def _next_farmer_ref(self) -> str:
         self._farmer_seq += 1
         return f"SYN-FARMER-{self._farmer_seq:03d}"
 
-    def create_session(self, session_id: str | None = None, lang: str = "hi-IN") -> ActiveSession:
+    def create_session(
+        self,
+        session_id: str | None = None,
+        lang: str = "hi-IN",
+        block: str | None = None,
+    ) -> ActiveSession:
         sid = session_id or f"sess-{uuid.uuid4().hex[:10]}"
         now = _utc_now()
         report = FieldReport(
             reportId=f"rep-{uuid.uuid4().hex[:10]}",
             sessionId=sid,
             farmerRef=self._next_farmer_ref(),
+            block=block,
             language=lang,
             status="draft",
             createdAt=now,
@@ -268,6 +285,27 @@ class DialogManager:
                     del sess.completed_requests[next(iter(sess.completed_requests))]
             return view
 
+    def build_receipt(self, sess: ActiveSession) -> CaseReceipt:
+        """Guarded case receipt for a logged report; its reply id plays through /api/tts."""
+        digits = re.sub(r"\D", "", sess.report.farmerRef) or "000"
+        case_no = f"KL-{digits.lstrip('0').zfill(3)}"
+        escalated = bool(sess.report.escalation.escalate)
+        reply = self._build_reply(sess, get_case_receipt(sess.report, case_no, escalated, sess.lang))
+        logger.info(
+            "pipeline_stage=receipt session=%s case=%s escalated=%s blocked=%s",
+            sess.session_id,
+            case_no,
+            escalated,
+            reply.guardrailBlocked,
+        )
+        return CaseReceipt(
+            caseNo=case_no,
+            text=reply.text,
+            replyId=reply.replyId,
+            lang=reply.lang,
+            escalated=escalated,
+        )
+
     def snapshot(self, sess: ActiveSession) -> SessionView:
         text = get_full_readback(sess.report, sess.lang)
         return SessionView(sessionId=sess.session_id, state=sess.state,
@@ -283,6 +321,8 @@ class DialogManager:
         audio_ms: int = 0,
         detected_language: str | None = None,
         segments: list[VoiceSegmentRef] | None = None,
+        snr_db: float | None = None,
+        stt_confidence: float | None = None,
     ) -> SessionView:
         sess = self.get_or_create(session_id, lang=lang)
         clean_raw = transcript_raw.strip()
@@ -317,7 +357,18 @@ class DialogManager:
             transcriptNormalized=norm_text,
             detectedLanguage=detected_language or lang,
             segments=segments or [VoiceSegmentRef(segmentId=f"{turn_id}-1", text=clean_raw)],
+            snrDb=snr_db if stt_path != "text" else None,
+            sttConfidence=stt_confidence if stt_path != "text" else None,
             createdAt=_utc_now(),
+        )
+        turn_verify = verify_reason(turn.snrDb, turn.sttConfidence)
+        logger.info(
+            "pipeline_stage=audio_quality session=%s turn=%s snr_db=%s stt_conf=%s verify=%s",
+            sess.session_id,
+            turn_id,
+            turn.snrDb,
+            turn.sttConfidence,
+            bool(turn_verify),
         )
         sess.turns.append(turn)
 
@@ -344,6 +395,7 @@ class DialogManager:
         # Handle treatment deflection immediately (still preserving any extracted fields & synced state)
         if patch.intent == "ask_treatment" or is_treatment_request(norm_text):
             changed_fields = apply_patch(sess.report, patch, turn_id, lang=sess.lang)
+            _mark_verify(sess.report, changed_fields, turn_verify)
             await self._run_escalation(sess, denies_outbreak=patch.deniesOutbreakSign)
             if sess.report.escalation.escalate:
                 sess.state = "ESCALATED"
@@ -375,6 +427,7 @@ class DialogManager:
             )
 
         changed_fields = apply_patch(sess.report, patch, turn_id, lang=sess.lang)
+        _mark_verify(sess.report, changed_fields, turn_verify)
 
         if patch.deniesOutbreakSign:
             if (

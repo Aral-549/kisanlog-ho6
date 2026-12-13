@@ -13,6 +13,7 @@ import httpx
 import websockets
 from fastapi import WebSocket, WebSocketDisconnect
 
+from app.audio_quality import pcm16_snr_db
 from app.config import Settings
 from app.dialog import DialogManager
 from app.normalize import get_agri_keyterms
@@ -227,6 +228,7 @@ async def handle_stt_websocket(
     pcm_buffer = bytearray()
     turn_pcm = bytearray()
     turn_segments: list[VoiceSegmentRef] = []
+    turn_confidences: list[float] = []
     detected_lang: str | None = None
     last_transcript_event = asyncio.Event()
     gnani_dead = False
@@ -254,6 +256,9 @@ async def handle_stt_websocket(
                     seg_id = str(data.get("segment_id") or f"seg-{len(turn_segments) + 1}")
                     if data.get("detected_language_code"):
                         detected_lang = str(data["detected_language_code"])
+                    conf = data.get("confidence")
+                    if text and isinstance(conf, (int, float)) and not isinstance(conf, bool) and 0 <= conf <= 1:
+                        turn_confidences.append(float(conf))
                     if text:
                         turn_segments.append(VoiceSegmentRef(segmentId=seg_id, text=text))
                         await browser.send_json({"type": "partial", "text": text, "segmentId": seg_id})
@@ -296,6 +301,7 @@ async def handle_stt_websocket(
                     pcm_buffer.clear()
                     turn_pcm.clear()
                     turn_segments.clear()
+                    turn_confidences.clear()
                     continue
 
                 if ctype == "end_turn":
@@ -337,9 +343,13 @@ async def handle_stt_websocket(
                             logger.warning("REST fallback inside WS also failed: %s", exc)
 
                     audio_ms = int((len(turn_pcm) / 2 / 16000) * 1000)
+                    snr_db = await asyncio.to_thread(pcm16_snr_db, bytes(turn_pcm))
+                    # Lowest segment confidence, only when Gnani sent one and the stream text was used.
+                    stt_conf = min(turn_confidences) if turn_confidences and stt_path == "stream" else None
                     segs_copy = list(turn_segments)
                     turn_pcm.clear()
                     turn_segments.clear()
+                    turn_confidences.clear()
 
                     speech_lang = reply_language(detected_lang, lang)
                     await browser.send_json(
@@ -359,6 +369,8 @@ async def handle_stt_websocket(
                         audio_ms=audio_ms,
                         detected_language=detected_lang,
                         segments=segs_copy,
+                        snr_db=snr_db,
+                        stt_confidence=stt_conf,
                     )
                     await browser.send_json({"type": "state", "session": view.model_dump()})
 
