@@ -278,7 +278,8 @@
   function currentView() {
     const h = location.hash.replace("#", "");
     if (h === "call") return callActive ? "call" : "chat";
-    return h === "chat" ? h : "home";
+    // #officer is the outbreak dashboard; its data needs the /officer sign-in cookie.
+    return h === "chat" || h === "officer" ? h : "home";
   }
 
   function applyView() {
@@ -891,15 +892,33 @@
       .map((h) => ({ label: FIELD_LABELS.get(h.field) || String(h.field), old: String(h.old), new: String(h.new) }));
   }
 
+  function showOfficerSignIn() {
+    elClusterList.hidden = true;
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.append("Reports are for signed-in officers. ");
+    const a = document.createElement("a");
+    a.href = "/officer";
+    a.textContent = "Sign in on the officer portal";
+    p.append(a, ", then come back here.");
+    elOfficerList.replaceChildren(p);
+    if (window.OfficerDashboard) window.OfficerDashboard.setLogs([], { clusters: [] });
+  }
+
   async function refreshOfficerLog() {
-    return; // reports are only visible on the signed-in officer page
+    // Reports need the officer cookie (PR #9); farmers never call this, so no 401 noise.
+    if (elViewOfficer.hidden) return;
     let reports;
     let clusters = [];
     try {
       const [resp, cResp] = await Promise.all([
         fetch("/api/reports"),
-        elViewOfficer.hidden ? Promise.resolve(null) : fetch("/api/clusters").catch(() => null),
+        fetch("/api/clusters").catch(() => null),
       ]);
+      if (resp.status === 401) {
+        showOfficerSignIn();
+        return;
+      }
       if (!resp.ok) return;
       reports = await resp.json();
       if (cResp && cResp.ok) {
@@ -2628,7 +2647,8 @@
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("hashchange", onScroll);
 
-  setLocked(!localStorage.getItem("kisanlog-user"));
+  // Officers coming from /officer to the outbreak dashboard do not need a farmer name.
+  setLocked(!localStorage.getItem("kisanlog-user") && currentView() !== "officer");
   renderMyReports();
   renderProfile();
 
