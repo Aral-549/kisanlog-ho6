@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import UTC, datetime
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 from app.schemas import DecidedBySource, EscalationDecision, FieldReport, MatchedRule
@@ -189,6 +189,47 @@ def evaluate_rules(
     return False, "none", []
 
 
+_CUES_PATH = Path(__file__).resolve().parent / "escalation_cues.json"
+
+
+@lru_cache(maxsize=1)
+def load_escalation_cues() -> dict:
+    return json.loads(_CUES_PATH.read_text(encoding="utf-8"))
+
+
+@cache
+def _cue_regex(group: str) -> re.Pattern[str]:
+    """Latin cues match as word prefixes; other scripts match as plain substrings."""
+    g = load_escalation_cues()[group]
+    parts = [rf"(?<!\w){re.escape(w.lower())}" for w in g.get("latin", [])]
+    parts += [re.escape(w) for w in g.get("script", [])]
+    return re.compile("|".join(parts))
+
+
+def _has_cue(low: str, group: str) -> str | None:
+    m = _cue_regex(group).search(low)
+    return m.group(0).strip() if m else None
+
+
+def evaluate_multilingual_guards(low: str, explicit_narrow: bool) -> list[MatchedRule]:
+    """Language-agnostic recall guards driven by escalation_cues.json (10 languages + Hinglish)."""
+    out: list[MatchedRule] = []
+    if _has_cue(low, "swarm"):
+        out.append(MatchedRule(ruleId="E3", sourceIds=["S2", "S11", "S12"], evidence="multilingual swarm cue"))
+    if _has_cue(low, "sudden") and _has_cue(low, "wilt_dry"):
+        out.append(MatchedRule(ruleId="E2", sourceIds=["S1", "S6", "S7"], evidence="multilingual sudden wilt/dry cue"))
+    # "every corner" / "all corners" mean widespread, not a scope limiter
+    limiter_text = re.sub(r"(?:every|each|all)\s+(?:the\s+)?corners?(?:\s+of)?", " ", low)
+    if not explicit_narrow and not _has_cue(limiter_text, "scope_limiters"):
+        if _has_cue(low, "whole") and _has_cue(low, "damage"):
+            out.append(MatchedRule(ruleId="E1", sourceIds=["S4", "S5"], evidence="multilingual whole-plot cue"))
+        if _has_cue(low, "whole") and _has_cue(low, "pest") and _has_cue(low, "eaten"):
+            out.append(MatchedRule(ruleId="E5", sourceIds=["S2"], evidence="pest eating whole plot cue"))
+    if _has_cue(low, "burnt"):
+        out.append(MatchedRule(ruleId="E7", sourceIds=["S6"], evidence="burnt-field cue"))
+    return out
+
+
 def evaluate_recall_guards(full_text: str, report: FieldReport) -> tuple[bool, list[MatchedRule]]:
     """Deterministic recall-first guards so zero true outbreaks are missed."""
     low = (
@@ -229,6 +270,12 @@ def evaluate_recall_guards(full_text: str, report: FieldReport) -> tuple[bool, l
             w in low for w in ("phail", "फैल", "spread", "all", "sab", "poora", "पूरा")
         ):
             guards.append(MatchedRule(ruleId="E10", sourceIds=["S2"], evidence="severe damage + spread guard"))
+
+    have = {g.ruleId for g in guards}
+    for g in evaluate_multilingual_guards(low, explicit_narrow):
+        if g.ruleId not in have:
+            guards.append(g)
+            have.add(g.ruleId)
 
     return bool(guards), guards
 

@@ -6,20 +6,12 @@
     <meta name="theme-color" content="#FAF7F0" />
     <meta name="description" content="Speak from the field. Log crop problems in 20 seconds." />
     <title>KisanLog · Voice crop log</title>
-    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <link rel="icon" href="data:," />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/claude-motion.css" />
-    <link rel="stylesheet" href="/officer-dashboard.css" />
-    <link rel="stylesheet" href="/minimal.css" />
   </head>
-  <body class="in-home">
-    <div class="splash" aria-hidden="true">
-      <img src="/logo.svg" alt="" width="112" height="112" />
-      <strong>KisanLog</strong>
-      <span lang="hi">खेत की बात, आसान रिपोर्ट।</span>
-    </div>
-
+  <body>
     <header class="topbar">
       <div class="topbar-inner">
         <button id="btn-back" type="button" class="icon-btn" aria-label="Back" hidden>
@@ -27,7 +19,6 @@
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-
         <a class="brand" href="/" id="brand-link">
           <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
@@ -66,99 +57,20 @@
               <option value="gu-IN,en-IN">ગુજરાતી + EN</option>
               <option value="ml-IN,en-IN">മലയാളം + EN</option>
               <option value="pa-IN,en-IN">ਪੰਜਾਬੀ + EN</option>
+              <option value="or-IN" data-typed-only="true">ଓଡ଼ିଆ (type only)</option>
             </select>
           </label>
 
-          <button id="tab-officer" hidden type="button" class="text-link">
+          <button type="button" class="fields-pill" data-cm-theme-toggle aria-pressed="false">Dark</button>
+
+          <button id="judge-toggle" type="button" class="fields-pill" aria-pressed="false" aria-controls="judge-panel" hidden>Judge view</button>
+
+          <button id="tab-officer" type="button" class="text-link">
             Officer view <span class="count-badge" id="officer-count">0</span>
           </button>
-
-          <details id="profile" class="profile">
-            <summary aria-label="Your profile"><span id="profile-initial">K</span></summary>
-            <div class="profile-menu">
-              <div class="profile-meta">
-                <strong id="profile-name">Farmer</strong>
-                <span id="profile-village" class="muted">Village not added</span>
-              </div>
-              <hr class="menu-sep" />
-              <button id="menu-my-reports" type="button" class="menu-item">My saved reports · <span id="menu-my-count">0</span></button>
-              <button type="button" class="menu-item" data-cm-theme-toggle aria-pressed="false">Dark mode</button>
-              <a href="/officer" class="menu-item">Officer portal</a>
-              <hr class="menu-sep" />
-              <button id="btn-logout" type="button" class="menu-item menu-logout">Log out</button>
-            </div>
-          </details>
         </div>
       </div>
     </header>
-
-    <!-- Sign-in sheet -->
-    <div id="login" class="ks-login" role="dialog" aria-modal="true" aria-labelledby="ks-title" hidden>
-      <div id="ks-backdrop" class="ks-backdrop"></div>
-      <form id="login-form" class="ks-sheet" data-role="farmer" novalidate autocomplete="off">
-        <svg class="ks-mark" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" /></svg>
-        <h2 id="ks-title" class="ks-title">KisanLog</h2>
-
-        <div class="ks-seg" role="tablist" aria-label="Sign in as">
-          <span class="ks-seg-ind" aria-hidden="true"></span>
-          <button id="ks-tab-farmer" type="button" role="tab" class="ks-seg-btn" aria-selected="true" aria-controls="ks-farmer" data-role="farmer">Farmer</button>
-          <button id="ks-tab-officer" type="button" role="tab" class="ks-seg-btn" aria-selected="false" aria-controls="ks-officer" data-role="officer">Officer</button>
-        </div>
-
-        <div class="ks-collapse" data-for="farmer">
-          <div id="ks-farmer" class="ks-collapse-inner" role="tabpanel" aria-labelledby="ks-tab-farmer">
-            <label class="ks-field" for="login-name">
-              <span class="ks-label">आपका नाम / Your name</span>
-              <input id="login-name" class="ks-input" maxlength="40" autocomplete="name" enterkeyhint="go" />
-            </label>
-            <button id="ks-try" type="button" class="ks-ghost">Try without name</button>
-          </div>
-        </div>
-
-        <div class="ks-collapse" data-for="officer">
-          <div id="ks-officer" class="ks-collapse-inner" role="tabpanel" aria-labelledby="ks-tab-officer">
-            <label class="ks-field" for="ks-password">
-              <span class="ks-label">Officer password</span>
-              <span class="ks-pw">
-                <input id="ks-password" class="ks-input" type="password" autocomplete="current-password" enterkeyhint="go" />
-                <button id="ks-pw-toggle" type="button" class="ks-pw-toggle" aria-pressed="false">Show</button>
-              </span>
-            </label>
-          </div>
-        </div>
-
-        <p id="login-error" class="ks-error" role="alert"></p>
-
-        <button id="ks-submit" type="submit" class="ks-primary" data-state="idle">
-          <span class="ks-state ks-s-label" id="ks-submit-label">बोलना शुरू करें · Start speaking</span>
-          <span class="ks-state ks-s-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <svg class="ks-state ks-s-check" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" /></svg>
-        </button>
-        <p id="ks-foot" class="ks-foot">डेमो · पासवर्ड नहीं चाहिए</p>
-      </form>
-    </div>
-    <div id="ks-toast" class="ks-toast" role="status" aria-live="polite" hidden></div>
-
-    <!-- Landing-only farmland parallax -->
-    <div id="farm" class="farm" aria-hidden="true" hidden>
-      <svg class="farm-layer far" viewBox="0 0 1200 300" preserveAspectRatio="none">
-        <path d="M0 150 C200 90 380 190 600 140 S1000 70 1200 130 V300 H0Z" />
-      </svg>
-      <svg class="farm-layer mid" viewBox="0 0 1200 300" preserveAspectRatio="none">
-        <path d="M0 190 C220 140 420 230 650 180 S1000 130 1200 180 V300 H0Z" />
-        <g class="rows">
-          <path d="M0 230 C300 200 700 250 1200 215" />
-          <path d="M0 255 C300 225 700 275 1200 240" />
-        </g>
-      </svg>
-      <svg class="farm-layer near" viewBox="0 0 1200 300" preserveAspectRatio="none">
-        <path d="M0 245 C250 215 520 275 800 235 S1100 215 1200 240 V300 H0Z" />
-      </svg>
-      <span class="leaf l-a"></span>
-      <span class="leaf l-b"></span>
-      <span class="leaf l-c"></span>
-      <span class="leaf l-d"></span>
-    </div>
 
     <!-- View 1: landing -->
     <main id="landing-hero" class="view view-hero">
@@ -180,26 +92,28 @@
 
       <div class="hero-wrap">
         <div class="hero-copy">
-          <p class="eyebrow-pill">10 Indian languages · Outdoor wind filter · Instant officer alert</p>
+          <p class="eyebrow-pill">Built for outdoor fields · Works on any phone browser</p>
           <h1 class="hero-title">
             Speak from the field. Log crop health
             <em class="hero-accent">in <span class="underlined">20&nbsp;seconds.<svg class="hand-underline" viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M3 9 C45 3 95 3 140 7 S185 11 197 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></span></em>
           </h1>
           <p class="hero-hindi" lang="hi">खेत से बोलकर फसल की परेशानी दर्ज करें — कोई लंबा फॉर्म नहीं।</p>
-          <p class="hero-sub">Just talk. KisanLog fills your crop report, and you can correct anything by voice.</p>
+          <p class="hero-sub">
+            Talk in Hindi, Hinglish, or English. KisanLog fills the six-point crop report as you speak,
+            lets you fix any detail by voice, and flags the report for the local officer when the signs match a known outbreak pattern.
+          </p>
 
-          <div class="hero-actions">
-            <button id="btn-start-voice-log" type="button" class="btn btn-primary">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="9" y="2" width="6" height="12" rx="3" />
-                <path d="M5 10a7 7 0 0 0 14 0" />
-                <line x1="12" y1="17" x2="12" y2="22" />
-              </svg>
-              Start voice log
-            </button>
-            <a href="/officer" class="btn btn-secondary">Officer dashboard</a>
-            <button id="btn-hero-officer" hidden type="button" class="btn btn-secondary">Officer dashboard</button>
-          </div>
+        <div class="hero-actions">
+          <button id="btn-start-voice-log" type="button" class="btn btn-primary">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10a7 7 0 0 0 14 0" />
+              <line x1="12" y1="17" x2="12" y2="22" />
+            </svg>
+            Start voice log
+          </button>
+          <button id="btn-hero-officer" type="button" class="btn btn-secondary">Officer dashboard</button>
+        </div>
         </div>
 
         <figure id="replay" class="replay" aria-label="Example replay: a farmer reports yellow paddy, corrects the area from 2 to 5 acres, and the report is flagged as a possible outbreak">
@@ -232,38 +146,31 @@
         </figure>
       </div>
 
+      <ul class="proof-strip" aria-label="What is built in">
+        <li><strong>Hindi · Hinglish · EN</strong><span>plus 8 more Indian languages</span></li>
+        <li><strong>130 Hz wind filter</strong><span>two high-pass stages on the mic</span></li>
+        <li><strong>TNAU &amp; FAO outbreak rules</strong><span>each flag cites its source</span></li>
+        <li><strong>Zero pesticide advice</strong><span>blocked before any reply is spoken</span></li>
+      </ul>
+
       <section id="how-it-works" class="landing-section" aria-labelledby="how-heading">
-        <div class="section-heading">
-          <p class="eyebrow">FROM FIELD TO RECORD</p>
-          <h2 id="how-heading">A conversation, in three simple steps.</h2>
-        </div>
-        <ol class="steps-grid">
-          <li>
-            <span class="step-number">01 / SPEAK</span>
-            <h3>Start with what you see.</h3>
-            <p>Describe your crop and what has changed. A short conversation gathers the details.</p>
-          </li>
-          <li>
-            <span class="step-number">02 / REVIEW</span>
-            <h3>Get every detail right.</h3>
-            <p>Read or listen to the summary. Say a correction whenever a detail needs changing.</p>
-          </li>
-          <li>
-            <span class="step-number">03 / SAVE</span>
-            <h3>Keep a clearer record.</h3>
-            <p>Confirm your report. Concerning signs are flagged for officer review.</p>
-          </li>
-        </ol>
+        <div class="section-heading"><p class="eyebrow">FROM FIELD TO RECORD</p><h2 id="how-heading">A conversation, in three simple steps.</h2></div>
+        <ol class="steps-grid"><li><span class="step-number">01 / SPEAK</span><h3>Start with what you see.</h3><p>Describe your crop and what has changed. A short conversation gathers the details.</p></li><li><span class="step-number">02 / REVIEW</span><h3>Get every detail right.</h3><p>Read or listen to the summary. Say a correction whenever a detail needs changing.</p></li><li><span class="step-number">03 / SAVE</span><h3>Keep a clearer record.</h3><p>Confirm your report. Concerning signs are flagged for officer review.</p></li></ol>
+      </section>
+      <section id="features" class="landing-section features-section" aria-labelledby="features-heading">
+        <div class="section-heading"><p class="eyebrow">LESS FORM-FILLING. MORE UNDERSTANDING.</p><h2 id="features-heading">Made for the way you tell it.</h2><p>One place for the observations that matter.</p></div>
+        <div class="features-grid"><article><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></span><h3>Speak in your own words</h3><p>Describe the field instead of filling a long form. Noise reduction can help in outdoor conditions.</p></article><article><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 2 9M3 3v7h7"/></svg></span><h3>Change just one detail</h3><p>“No, five acres.” A correction keeps the rest of your report intact.</p></article><article><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><h3>Six details, in one place</h3><p>Crop, sowing date, growth stage, symptom, affected area and when it started.</p></article><article><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m10 4-5 5H2v6h3l5 5zM15 8a6 6 0 0 1 0 8M18 4a11 11 0 0 1 0 16"/></svg></span><h3>Hear it back</h3><p>Listen to KisanLog’s summary before you confirm. The text stays available too.</p></article><article><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3zM7 10h1m3 0h1m3 0h1M8 14h8"/></svg></span><h3>Type when it suits you</h3><p>Switch to a message when speaking is inconvenient or your microphone is unavailable.</p></article><article><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3c7-5 7 5 14 0v11c-7 5-7-5-14 0"/></svg></span><h3>Understand a review flag</h3><p>See the observation and matched rule behind a flag. It is a prompt for review, not a diagnosis.</p></article></div>
+      </section>
+      <section id="example" class="landing-section demo-section" aria-labelledby="demo-heading">
+        <div class="demo-intro"><p class="eyebrow">TRY A LITTLE FIELD NOTE</p><h2 id="demo-heading">Say it. Change it.<br>Check it.</h2><p>This example runs only on your screen. It uses no microphone, service credits or saved records.</p><blockquote>“Paddy, sown on 1 November 2026, at tillering. Yellow leaves over 2 acres, for 2 weeks.”</blockquote><p id="demo-instruction" role="status">Start by filling the report from this example.</p><div class="demo-actions"><button id="demo-next" class="btn btn-primary" type="button">1. Fill example report</button><button id="demo-reset" class="btn btn-secondary" type="button">Reset example</button></div></div>
+        <div class="demo-report"><div class="paper-head"><span>EXAMPLE REPORT</span><span id="demo-status">Not started</span></div><dl id="demo-fields" class="example-fields"></dl><p class="demo-flag">This example contains no whole-field or rapid-spread sign, so no deterministic review flag is shown. A changed area alone is not an outbreak diagnosis.</p></div>
       </section>
     </main>
 
     <!-- View 2: chat -->
     <main id="view-farmer" class="view view-chat" hidden>
       <div class="column chat-column">
-        <div class="chat-status-bar">
-          <p id="status-pill" class="status-line" role="status">Connecting…</p>
-        </div>
-
+        <p id="status-pill" class="status-line" role="status">Connecting…</p>
         <section class="cm-greeting" data-cm-greeting aria-label="Welcome">
           <div class="cm-greeting-inner">
             <span class="cm-greeting-spark kl-mark" aria-hidden="true">
@@ -274,36 +181,14 @@
             <span class="cm-pill" lang="hi">हिन्दी · Hinglish · English</span>
           </div>
         </section>
-
-        <div class="my-reports">
-          <details id="my-reports" class="my-reports-card">
-            <summary>
-              <span>My saved reports (<span id="my-count">0</span>)</span>
-              <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            </summary>
-            <div id="my-list" class="my-reports-list"></div>
-          </details>
-        </div>
-
         <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
 
-        <section id="report-card" class="report-card" aria-label="Crop report" hidden>
+        <section id="report-card" class="report-card" aria-label="Crop report">
           <header class="report-head">
-            <h2 class="report-title">
-              <button id="report-toggle" type="button" class="report-toggle" aria-expanded="false" aria-controls="report-body">
-                <span><span id="report-title-text">Crop report</span> · <span id="report-count">0</span><span id="report-of"> of 6</span></span>
-                <svg class="ks-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-              </button>
-            </h2>
+            <h2 class="report-title">Crop report · <span id="report-count">0</span> of 6</h2>
             <span id="farmer-ref" class="report-ref">—</span>
           </header>
-          <div id="report-body" class="report-body" data-open="false">
-            <div class="report-body-inner">
-              <div id="fields-grid" class="fields-grid"></div>
-            </div>
-          </div>
+          <div id="fields-grid" class="fields-grid"></div>
         </section>
 
         <section id="escalation-banner" class="alert-card" role="alert" hidden>
@@ -312,7 +197,7 @@
             <p id="escalation-msg" class="alert-reason"></p>
             <p id="escalation-rules" class="alert-rules"></p>
             <p id="alert-note" class="alert-rules">This report is already in the officer queue, marked as a possible outbreak.</p>
-            <button id="btn-alert-officer" hidden type="button" class="btn btn-alert">Open officer queue</button>
+            <button id="btn-alert-officer" type="button" class="btn btn-alert">Open officer queue</button>
           </div>
         </section>
       </div>
@@ -328,7 +213,7 @@
 
           <div id="cm-transcript" class="cm-transcript" aria-live="polite"></div>
 
-          <div id="cm-tray" class="cm-tray" data-open="false">
+          <div id="cm-tray" class="cm-tray" data-open="true">
             <div class="cm-tray-inner">
               <div class="quick-actions" aria-label="Quick replies">
                 <button id="btn-yes" type="button" class="chip">Haan, sahi hai</button>
@@ -337,28 +222,12 @@
                 <button id="btn-new-report" type="button" class="chip">New report</button>
                 <button id="btn-save-log" type="button" class="chip" disabled>Save</button>
               </div>
-              <div class="radar-controls" aria-label="Demo controls">
-                <label class="chip chip-select" for="block-select">
-                  <span>Block</span>
-                  <select id="block-select">
-                    <option value="SYN-BLOCK-A">SYN-BLOCK-A</option>
-                    <option value="SYN-BLOCK-B">SYN-BLOCK-B</option>
-                    <option value="SYN-BLOCK-C">SYN-BLOCK-C</option>
-                  </select>
-                </label>
-                <button id="btn-bad-signal" type="button" class="chip chip-signal" aria-pressed="false">Simulate bad signal</button>
-              </div>
             </div>
           </div>
 
-          <p id="offline-pill" class="offline-pill" role="status" hidden>
-            <span class="offline-dot" aria-hidden="true"></span>
-            <span id="offline-pill-text">Saved on phone · Syncs when signal returns</span>
-          </p>
-
           <form id="text-fallback-form" class="cm-composer" data-cm-composer autocomplete="off">
             <span class="cm-slot">
-              <button id="cm-plus" type="button" class="cm-btn cm-plus" data-cm-tray-toggle aria-controls="cm-tray" aria-expanded="false" aria-label="More options">
+              <button id="cm-plus" type="button" class="cm-btn cm-plus" data-cm-tray-toggle aria-controls="cm-tray" aria-expanded="true" aria-label="More options">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
               </button>
               <button id="cm-rec-cancel" type="button" class="cm-btn cm-rec-cancel" aria-label="Cancel recording" tabindex="-1">
@@ -403,10 +272,10 @@
           <span class="call-live"><span class="call-dot" aria-hidden="true"></span><span id="call-timer">00:00</span></span>
           <span class="call-top-right">
             <button id="call-fields-pill" type="button" class="fields-pill" aria-controls="call-sheet" aria-expanded="false">
-              <span id="call-fields-count">रिपोर्ट 0/6</span>
+              <span id="call-fields-count">0/6 fields</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
             </button>
-            <button id="call-use-ptt" type="button" class="fields-pill">बटन दबाकर बोलें</button>
+            <button id="call-use-ptt" type="button" class="fields-pill">Use PTT</button>
           </span>
         </header>
 
@@ -430,32 +299,23 @@
         </div>
 
         <nav class="call-dock" aria-label="Call controls">
-          <div class="call-item">
-            <button id="call-mute" type="button" class="call-btn" aria-pressed="false" aria-label="Mute mic">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><line x1="12" y1="17" x2="12" y2="22" />
-                <line class="mute-slash" x1="3" y1="3" x2="21" y2="21" />
-              </svg>
-            </button>
-            <span id="call-mute-label" class="call-label">Mute</span>
-          </div>
-          <div class="call-item">
-            <button id="call-end" type="button" class="call-btn call-end" aria-label="End call">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                <path d="M3.5 14.5c4.7-4.2 12.3-4.2 17 0l-2.2 2.6-3.3-1.6v-2.6a12 12 0 0 0-6 0v2.6l-3.3 1.6z" />
-              </svg>
-            </button>
-            <span id="call-end-label" class="call-label">End</span>
-          </div>
-          <div class="call-item">
-            <button id="call-report" type="button" class="call-btn" aria-controls="call-sheet" aria-expanded="false" aria-label="Show crop report">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
-                <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
-              </svg>
-            </button>
-            <span id="call-report-label" class="call-label">Report</span>
-          </div>
+          <button id="call-mute" type="button" class="call-btn" aria-pressed="false" aria-label="Mute mic">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><line x1="12" y1="17" x2="12" y2="22" />
+              <line class="mute-slash" x1="3" y1="3" x2="21" y2="21" />
+            </svg>
+          </button>
+          <button id="call-end" type="button" class="call-btn call-end" aria-label="End call">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M3.5 14.5c4.7-4.2 12.3-4.2 17 0l-2.2 2.6-3.3-1.6v-2.6a12 12 0 0 0-6 0v2.6l-3.3 1.6z" />
+            </svg>
+          </button>
+          <button id="call-report" type="button" class="call-btn" aria-controls="call-sheet" aria-expanded="false" aria-label="Show crop report">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+          </button>
         </nav>
       </div>
 
@@ -475,23 +335,17 @@
             <h1 class="officer-title">Officer queue</h1>
             <p class="muted">Flagged reports first. Stored on this server only. No pesticide advice is logged.</p>
           </div>
-          <span class="officer-head-actions">
-            <button id="load-demo-btn" type="button" class="btn btn-primary btn-small">Load demo reports</button>
-            <button id="reset-demo-btn" type="button" class="btn btn-secondary btn-small">Reset demo</button>
-          </span>
+          <button id="reset-demo-btn" type="button" class="btn btn-secondary btn-small">Reset demo</button>
         </header>
-        <div id="officer-stats" class="officer-stats"></div>
-        <input id="officer-search" class="officer-search" type="search" placeholder="Search by crop, symptom or farmer" aria-label="Search reports" />
-        <div id="od-mount" data-officer-dashboard></div>
-        <section id="cluster-list" class="cluster-list" aria-label="Block outbreak clusters" hidden></section>
-        <details class="od-raw-queue" open>
-          <summary>Full report queue (flagged first)</summary>
-          <div id="officer-list" class="officer-list"></div>
-        </details>
+        <div id="officer-list" class="officer-list"></div>
         <p id="metrics-chip" class="muted metrics">LLM calls: 0</p>
       </div>
     </main>
 
     <script src="/app.js" defer></script>
+    <aside id="judge-panel" class="judge-panel" aria-label="Judge view" hidden>
+      <p class="judge-title">Judge view</p>
+      <div id="judge-body" class="judge-body"></div>
+    </aside>
   </body>
 </html>

@@ -34,7 +34,7 @@ _TREATMENT_TARGET_RE = _compile_word_pattern(
         "dawa", "dawai", "दवा", "दवाई", "pesticide", "fungicide",
         "insecticide", "herbicide", "bactericide", "spray", "spraying",
         "chhidkav", "छिड़काव", "cure", "ilaaj", "ilaj", "treatment",
-        "remedy", "उपचार", "इलाज", "upchar", "chemical", "medicine",
+        "remedy", "स्प्रे", "उपचार", "इलाज", "upchar", "chemical", "medicine",
     ]
 )
 
@@ -89,6 +89,12 @@ def is_treatment_request(text: str) -> bool:
     for pat in data.get("treatment_question_patterns", []):
         if re.search(pat, text, flags=re.IGNORECASE):
             return True
+
+    # Non-Latin-script farmers: any treatment/medicine/spray term in the turn is deflected
+    # (substring match because these languages attach suffixes). Over-deflecting is cheap:
+    # extracted fields and escalation are still processed before the deflection reply.
+    if any(t in text for t in data.get("treatment_terms_multilingual", [])):
+        return True
 
     pest_re = _compile_word_pattern(data["pesticides"])
     has_sentence_pesticide = bool(pest_re.search(text))

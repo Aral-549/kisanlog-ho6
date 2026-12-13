@@ -87,19 +87,6 @@ class ReportStore:
             )
             conn.commit()
 
-    def max_farmer_seq(self) -> int:
-        """Highest SYN-FARMER-nnn number on disk, so a restart does not reuse refs."""
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT farmer_ref FROM reports WHERE farmer_ref LIKE 'SYN-FARMER-%'"
-            ).fetchall()
-        best = 0
-        for r in rows:
-            tail = str(r["farmer_ref"]).rsplit("-", 1)[-1]
-            if tail.isdigit():
-                best = max(best, int(tail))
-        return best
-
     def list_reports(self, limit: int = 50) -> list[FieldReport]:
         with self._connect() as conn:
             rows = conn.execute(
