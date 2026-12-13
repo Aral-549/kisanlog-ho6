@@ -267,11 +267,18 @@ body.in-officer .text-link {
 /* Narrow phones in chat: the top bar keeps Back, brand, fields pill and language.
    The officer queue stays one tap away from the escalation card and the home view. */
 @media (max-width: 480px) {
-  body.in-chat .text-link {
+  body.in-chat .text-link,
+  body.in-chat [data-cm-theme-toggle] {
     display: none;
   }
   .lang-pill select {
     max-width: 8rem;
+  }
+  body.in-home .lang-pill select {
+    max-width: 5.5rem;
+  }
+  [data-cm-theme-toggle] {
+    padding: 0 10px;
   }
 }
 

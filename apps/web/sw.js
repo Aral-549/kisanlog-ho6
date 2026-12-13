@@ -1,9 +1,11 @@
-const CACHE_NAME = "kisanlog-shell-v11";
+const CACHE_NAME = "kisanlog-shell-v12";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/styles.css",
+  "/claude-motion.css",
   "/app.js",
+  "/claude-motion.js",
   "/audio-worklet.js",
   "/manifest.webmanifest",
 ];

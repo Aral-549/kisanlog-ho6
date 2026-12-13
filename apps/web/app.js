@@ -351,6 +351,7 @@
 
   // ---------- Chat bubbles ----------
   function clearDraftFarmerBubble() {
+    if (window.ClaudeMotion) window.ClaudeMotion.transcript.commitAndDismiss({ delayMs: 150 });
     if (draftFarmerBubble && draftFarmerBubble.parentNode) {
       draftFarmerBubble.parentNode.removeChild(draftFarmerBubble);
     }
@@ -381,6 +382,10 @@
   }
 
   function showDraftFarmerBubble(text) {
+    if (window.ClaudeMotion) {
+      window.ClaudeMotion.transcript.pushInterim(text, { lang: speechLang() });
+      return;
+    }
     if (!draftFarmerBubble) {
       draftFarmerBubble = buildRow("farmer", text, "");
       draftFarmerBubble.classList.add("msg-draft");
@@ -888,7 +893,7 @@
         wsReady = false;
         if (!isRecording) setStatus(t("ready"));
       } else if (msg.type === "partial") {
-        if (!isRecording) showDraftFarmerBubble(msg.text);
+        if (window.ClaudeMotion || !isRecording) showDraftFarmerBubble(msg.text);
       } else if (msg.type === "turn_final") {
         if (pendingVoiceTurn && pendingVoiceTurn.socket === socket) pendingVoiceTurn.gotFinal = true;
         appendFarmerMessage(msg.text || t("noSpeech"), msg.sttPath || "stream", lastTurnDurationMs);
@@ -1429,6 +1434,10 @@
   }
 
   function setCallCaption(text, { farmer = false, lang = "" } = {}) {
+    if (window.ClaudeMotion) {
+      window.ClaudeMotion.captions.push(text || "", { speaker: farmer ? "farmer" : "assistant", lang });
+      return;
+    }
     elCallCaption.textContent = text || "";
     elCallCaption.classList.toggle("is-farmer", farmer);
     if (lang && lang.startsWith("hi")) elCallCaption.setAttribute("lang", "hi");
@@ -1715,6 +1724,9 @@
 
   // ---------- Event wiring ----------
   // One button: hold >= 350 ms then release = hold-to-talk; quick tap = latch on, tap again to send.
+  const cmCancel = document.getElementById("cm-rec-cancel");
+  if (cmCancel) cmCancel.addEventListener("click", () => cancelRecording());
+
   elPttBtn.addEventListener("pointerdown", (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
@@ -1853,6 +1865,13 @@
       stopPlayback();
     }
   });
+
+  // Motion layer. Loaded from here because the page keeps exactly one <script> tag
+  // (frozen golden test). Same origin, so the CSP allows it; app.js works without it.
+  const cmScript = document.createElement("script");
+  cmScript.src = "/claude-motion.js";
+  cmScript.async = false;
+  document.head.appendChild(cmScript);
 
   registerServiceWorker();
   applyCopy();

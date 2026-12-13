@@ -9,6 +9,7 @@
     <link rel="icon" href="data:," />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/claude-motion.css" />
   </head>
   <body>
     <header class="topbar">
@@ -58,6 +59,8 @@
               <option value="pa-IN,en-IN">ਪੰਜਾਬੀ + EN</option>
             </select>
           </label>
+
+          <button type="button" class="fields-pill" data-cm-theme-toggle aria-pressed="false">Dark</button>
 
           <button id="tab-officer" type="button" class="text-link">
             Officer view <span class="count-badge" id="officer-count">0</span>
@@ -152,6 +155,14 @@
     <main id="view-farmer" class="view view-chat" hidden>
       <div class="column chat-column">
         <p id="status-pill" class="status-line" role="status">Connecting…</p>
+        <section class="cm-greeting" data-cm-greeting aria-label="Welcome">
+          <div class="cm-greeting-inner">
+            <span class="cm-greeting-spark" data-cm-spark aria-hidden="true"></span>
+            <h1 class="cm-greeting-title"><span data-cm-greeting-time>Good morning</span>, kisan</h1>
+            <p class="cm-greeting-sub">Tell me the crop, what you see on it, and how much land it covers.</p>
+            <span class="cm-pill" lang="hi">हिन्दी · Hinglish · English</span>
+          </div>
+        </section>
         <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
 
         <section id="report-card" class="report-card" aria-label="Crop report">
@@ -182,68 +193,56 @@
             </svg>
           </button>
 
-          <div class="quick-actions" aria-label="Quick replies">
-            <button id="btn-live-call" type="button" class="chip chip-call">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />
-              </svg>
-              Live call
-            </button>
-            <button id="btn-yes" type="button" class="chip">Haan, sahi hai</button>
-            <button id="btn-no" type="button" class="chip">Nahi</button>
-            <button id="btn-repeat" type="button" class="chip">Repeat</button>
-            <button id="btn-new-report" type="button" class="chip">New report</button>
-          </div>
+          <div id="cm-transcript" class="cm-transcript" aria-live="polite"></div>
 
-          <form id="text-fallback-form" class="text-form" hidden>
-            <label for="text-fallback-input" class="sr-only">Type your message</label>
-            <input
-              id="text-fallback-input"
-              type="text"
-              class="text-input"
-              autocomplete="off"
-              enterkeyhint="send"
-              maxlength="1000"
-              placeholder="Dhaan mein peele patte, 2 acre…"
-            />
-            <button id="send-text-btn" type="submit" class="btn btn-send">Send</button>
-          </form>
-
-          <div id="listen-row" class="listen-row" aria-hidden="true">
-            <span id="waveform-bars" class="waveform">
-              <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
-            </span>
-            <span id="listen-label">Listening · wind filter on</span>
-          </div>
-
-          <div class="dock-row">
-            <button id="btn-focus-type" type="button" class="dock-side" aria-expanded="false" aria-controls="text-fallback-form">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="2" y="5" width="20" height="14" rx="2" />
-                <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
-              </svg>
-              <span>Type</span>
-            </button>
-
-            <div class="ptt-wrap">
-              <span class="pulse-ring" aria-hidden="true"></span>
-              <button id="ptt-btn" type="button" class="ptt-btn" aria-label="Hold or tap to speak" aria-pressed="false">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <rect x="9" y="2" width="6" height="12" rx="3" />
-                  <path d="M5 10a7 7 0 0 0 14 0" />
-                  <line x1="12" y1="17" x2="12" y2="22" />
-                </svg>
-              </button>
+          <div id="cm-tray" class="cm-tray" data-open="true">
+            <div class="cm-tray-inner">
+              <div class="quick-actions" aria-label="Quick replies">
+                <button id="btn-yes" type="button" class="chip">Haan, sahi hai</button>
+                <button id="btn-no" type="button" class="chip">Nahi</button>
+                <button id="btn-repeat" type="button" class="chip">Repeat</button>
+                <button id="btn-new-report" type="button" class="chip">New report</button>
+                <button id="btn-save-log" type="button" class="chip" disabled>Save</button>
+              </div>
             </div>
-
-            <button id="btn-save-log" type="button" class="dock-side dock-save" disabled>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              <span>Save</span>
-            </button>
           </div>
-          <p id="ptt-label" class="ptt-hint">Hold or tap to speak</p>
+
+          <form id="text-fallback-form" class="cm-composer" data-cm-composer autocomplete="off">
+            <span class="cm-slot">
+              <button id="cm-plus" type="button" class="cm-btn cm-plus" data-cm-tray-toggle aria-controls="cm-tray" aria-expanded="true" aria-label="More options">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <button id="cm-rec-cancel" type="button" class="cm-btn cm-rec-cancel" aria-label="Cancel recording" tabindex="-1">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </span>
+            <div class="cm-field">
+              <label for="text-fallback-input" class="sr-only">Type your message</label>
+              <textarea id="text-fallback-input" class="cm-input" rows="1" maxlength="1000" enterkeyhint="send" placeholder="Type, or hold the mic…"></textarea>
+              <div class="cm-rec" aria-hidden="true">
+                <span class="cm-rec-dot"></span>
+                <span class="cm-rec-timer">0:00</span>
+                <span id="waveform-bars" class="cm-wave waveform">
+                  <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+                </span>
+                <span id="listen-label" class="cm-rec-label">Listening · wind filter on</span>
+              </div>
+            </div>
+            <button id="ptt-btn" type="button" class="cm-btn cm-mic" aria-label="Hold or tap to speak" aria-pressed="false">
+              <svg class="cm-ico-mic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
+              <svg class="cm-ico-stop" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
+            </button>
+            <span class="cm-slot">
+              <button id="btn-live-call" type="button" class="cm-btn cm-voice" aria-label="Start live call">
+                <span class="cm-voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              </button>
+              <button id="send-text-btn" type="submit" class="cm-btn cm-send" aria-label="Send" tabindex="-1" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+              </button>
+            </span>
+          </form>
+          <p id="ptt-label" class="cm-hint">Hold or tap the mic to speak</p>
+          <button id="btn-focus-type" type="button" hidden aria-hidden="true" tabindex="-1"></button>
         </div>
       </div>
     </main>
@@ -263,10 +262,10 @@
         </header>
 
         <div class="call-center">
-          <button id="call-orb" type="button" class="orb" data-state="listening" aria-describedby="call-state">
+          <button id="call-orb" type="button" class="orb cm-orb" data-state="listening" aria-describedby="call-state">
             <span class="orb-ring orb-ring-a" aria-hidden="true"></span>
             <span class="orb-ring orb-ring-b" aria-hidden="true"></span>
-            <span class="orb-core" aria-hidden="true"></span>
+            <span class="orb-core" aria-hidden="true"><span data-cm-spark></span></span>
             <span class="sr-only">Voice state</span>
           </button>
           <p id="call-state" class="call-state" role="status">Listening…</p>
@@ -278,7 +277,7 @@
             <p id="call-alert" class="call-alert" role="alert" hidden>Possible outbreak — contact agriculture officer now</p>
             <p id="call-delta" class="call-delta" hidden></p>
           </div>
-          <p id="call-caption" class="call-caption" aria-live="polite"></p>
+          <div id="call-caption" class="call-caption cm-captions" aria-live="polite"></div>
         </div>
 
         <nav class="call-dock" aria-label="Call controls">
