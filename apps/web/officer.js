@@ -72,7 +72,7 @@
     const resp = await fetch("/api/officer/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("password").value }) });
     $("password").value = "";
     const data = resp.ok ? null : await resp.json().catch(() => null);
-    $("login-error").textContent = resp.ok ? "" : (data && (data.detail || data.message)) || "Sign-in failed";
+    $("login-error").textContent = resp.ok ? "" : (data && ((data.error && data.error.message) || data.detail || data.message)) || "Sign-in failed";
     if (resp.ok) await start();
   });
   $("logout").addEventListener("click", async () => { await fetch("/api/officer/logout", { method: "POST" }); show(false); });

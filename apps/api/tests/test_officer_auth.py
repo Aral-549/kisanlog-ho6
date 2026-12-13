@@ -30,7 +30,7 @@ def test_short_password_explains_itself(tmp_path):
     client = _client(tmp_path, "officer1")
     resp = client.post("/api/officer/login", json={"password": "officer1"})
     assert resp.status_code == 503
-    assert "too short" in resp.json()["detail"]
+    assert "too short" in resp.json()["error"]["message"]
 
 
 def test_stray_spaces_in_password_are_ignored(tmp_path):
