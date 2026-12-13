@@ -13,7 +13,7 @@
   var FILTERS = [["all", "All"], ["outbreak", "Outbreak clusters"], ["high", "Flagged"], ["recent", "Last 48h"]];
   var SEV = ["High", "Unrated"];
   var VB = { w: 640, h: 470, cx: 320, cy: 235, rx: 172, ry: 142 };
-  
+
   // KisanLog edit: the package's 10 seed logs and 4 scripted "live" logs were removed.
   // The officer view shows only reports the server returns (contracts/field-radar.md).
 

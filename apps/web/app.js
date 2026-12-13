@@ -278,7 +278,7 @@
   function currentView() {
     const h = location.hash.replace("#", "");
     if (h === "call") return callActive ? "call" : "chat";
-    return h === "chat" || h === "officer" ? h : "home";
+    return h === "chat" ? h : "home";
   }
 
   function applyView() {
@@ -784,11 +784,62 @@
     updateSaveButton();
     if (sessionState === "LOGGED") {
       setStatus(t("logged"));
+      showSavedReport(session);
       void showReceipt(session.sessionId);
     }
 
     scrollChatToBottom();
     void refreshOfficerLog();
+  }
+
+  function filterOfficerCards() {
+    const q = $("officer-search").value.trim().toLowerCase();
+    for (const card of elOfficerList.querySelectorAll(".officer-card")) card.hidden = !card.textContent.toLowerCase().includes(q);
+  }
+
+  // ---------- My saved reports (kept in this browser) ----------
+  const userKey = () => `kisanlog-reports:${localStorage.getItem("kisanlog-user") || ""}`;
+  function savedReports() {
+    try { return JSON.parse(localStorage.getItem(userKey())) || []; } catch { return []; }
+  }
+  function reportTable(item) {
+    const dl = document.createElement("dl");
+    for (const [label, value] of item.rows) {
+      const wrap = document.createElement("div");
+      const dt = document.createElement("dt"); dt.textContent = label;
+      const dd = document.createElement("dd"); dd.textContent = value;
+      wrap.append(dt, dd); dl.append(wrap);
+    }
+    return dl;
+  }
+  function renderMyReports() {
+    const list = savedReports();
+    $("my-count").textContent = list.length;
+    $("my-list").replaceChildren(...list.map((item) => {
+      const d = document.createElement("details");
+      const s = document.createElement("summary"); s.textContent = item.title;
+      d.append(s, reportTable(item));
+      return d;
+    }));
+  }
+  function showSavedReport(session) {
+    const rows = FIELD_ORDER.map(([key, label]) => {
+      const fv = session.report[key] || { missing: true };
+      return [typeof label === "string" ? label : label.en || key, fv.missing ? "Not provided" : fv.display || String(fv.value ?? "")];
+    });
+    const item = { id: session.sessionId, title: `${new Date().toLocaleString()} · ${rows[0][1]}`, rows };
+    const list = savedReports();
+    if (list.some((r) => r.id === item.id)) return;
+    try { localStorage.setItem(userKey(), JSON.stringify([item, ...list].slice(0, 20))); } catch { /* storage blocked */ }
+    renderMyReports();
+    const card = document.createElement("section");
+    card.className = "saved-card";
+    const title = document.createElement("h3"); title.textContent = "Report saved";
+    const again = document.createElement("button");
+    again.type = "button"; again.className = "btn btn-primary"; again.textContent = "Start another report";
+    again.addEventListener("click", () => void startNewReport());
+    card.append(title, reportTable(item), again);
+    elChatMessages.appendChild(card);
   }
 
   // ---------- Officer queue ----------
@@ -841,6 +892,7 @@
   }
 
   async function refreshOfficerLog() {
+    return; // reports are only visible on the signed-in officer page
     let reports;
     let clusters = [];
     try {
@@ -859,6 +911,14 @@
     }
     if (!Array.isArray(reports)) return;
     elOfficerCount.textContent = String(reports.length);
+    const flaggedCount = reports.filter((r) => r.escalation && r.escalation.flagged).length;
+    $("officer-stats").replaceChildren(...[["Total reports", reports.length], ["Need review", flaggedCount], ["Not flagged", reports.length - flaggedCount]].map(([label, value]) => {
+      const box = document.createElement("div");
+      const num = document.createElement("strong"); num.textContent = value;
+      const cap = document.createElement("span"); cap.textContent = label;
+      box.append(num, cap);
+      return box;
+    }));
     if (elViewOfficer.hidden) return;
 
     renderClusters(clusters);
@@ -872,6 +932,7 @@
       elOfficerList.appendChild(p);
       return;
     }
+    queueMicrotask(filterOfficerCards);
     for (const rep of reports) {
       const flagged = Boolean(rep.escalation && rep.escalation.flagged);
       const clustered = inCluster.has(rep.reportId);
@@ -914,6 +975,7 @@
       }
       card.appendChild(dl);
 
+      card.dataset.flagged = String(flagged);
       // Fields to check first on the call-back: heard in noise or with low STT confidence.
       const verify = FIELD_ORDER.filter(([key]) => rep[key] && !rep[key].missing && rep[key].lowConfidence);
       if (verify.length > 0) {
@@ -966,6 +1028,7 @@
   }
 
   async function refreshMetrics() {
+    return;
     try {
       const resp = await fetch("/api/metrics");
       if (!resp.ok) return;
@@ -2416,6 +2479,7 @@
     unlockMobileAudio();
     goTo("chat");
     elPttBtn.focus({ preventScroll: true });
+    if (lastReply && sessionState !== "LOGGED" && !isRecording) void playReplyTts(lastReply, sessionId);
   });
 
   $("btn-hero-officer").addEventListener("click", () => goTo("officer"));
@@ -2526,6 +2590,53 @@
     }
   });
 
+  const login = $("login");
+  const pageParts = () => [...document.body.children].filter((el) => el !== login && !el.contains(login));
+  function setLocked(locked) {
+    login.hidden = !locked;
+    pageParts().forEach((el) => { el.inert = locked; });
+    if (locked) $("login-name").focus();
+  }
+  $("login-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("login-name").value.trim();
+    if (!name) return;
+    localStorage.setItem("kisanlog-user", `${name}|${$("login-village").value.trim()}`);
+    setLocked(false);
+    renderMyReports();
+    renderProfile();
+  });
+  $("btn-logout").addEventListener("click", () => {
+    localStorage.removeItem("kisanlog-user");
+    location.hash = "";
+    location.reload();
+  });
+  function renderProfile() {
+    const [name = "", village = ""] = (localStorage.getItem("kisanlog-user") || "").split("|");
+    $("profile-name").textContent = name;
+    $("profile-village").textContent = village || "Village not added";
+    $("profile-initial").textContent = (name[0] || "K").toUpperCase();
+  }
+  $("officer-search").addEventListener("input", filterOfficerCards);
+  const onScroll = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const p = elHero.hidden || max <= 0 ? 0 : Math.min(1, window.scrollY / max);
+    const farm = $("farm");
+    farm.hidden = elHero.hidden;
+    farm.style.setProperty("--p", p.toFixed(3));
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("hashchange", onScroll);
+
+  setLocked(!localStorage.getItem("kisanlog-user"));
+  renderMyReports();
+  renderProfile();
+
+  if (!prefersReducedMotion() && "IntersectionObserver" in window) {
+    const seen = new IntersectionObserver((entries) => entries.forEach((en) => en.target.classList.toggle("in-view", en.isIntersecting)), { threshold: 0.12 });
+    document.querySelectorAll(".landing-section").forEach((el) => { el.classList.add("reveal"); seen.observe(el); });
+  }
+
   // Motion layer. Loaded from here because the page keeps exactly one <script> tag
   // (frozen golden test). Same origin, so the CSP allows it; app.js works without it.
   const cmScript = document.createElement("script");
@@ -2589,27 +2700,3 @@
   void startNewReport();
 })();
 
-(() => {
-  "use strict";
-  const fields = [["Crop","Paddy"],["Sowing date","1 November 2026"],["Growth stage","Tillering"],["Symptom","Yellow leaves"],["Area affected","2 acres"],["Since when","2 weeks"]];
-  const instructions = ["Start by filling the report from this example.", "All six details are filled. Now correct only the area.", "Area corrected to 5 acres. The other five details are unchanged.", "Review all six details. Nothing has been saved.", "Example confirmed locally. No report was saved to the server."];
-  const actions = ["1. Fill example report", "2. Change area to 5 acres", "3. Review the details", "4. Confirm example", "Example complete"];
-  let step = 0;
-  const $ = (id) => document.getElementById(id);
-  function render() {
-    $("demo-fields").replaceChildren();
-    fields.forEach(([label,value],i) => {
-      const wrap = document.createElement("div");
-      const dt = document.createElement("dt"); dt.textContent = label;
-      const dd = document.createElement("dd"); dd.textContent = step ? value : "Not provided yet";
-      if (i === 4 && step >= 2) { wrap.className = "corrected"; const old = document.createElement("del"); old.textContent = "2 acres"; dd.replaceChildren(old,document.createTextNode(" → 5 acres · Corrected")); }
-      wrap.append(dt,dd); $("demo-fields").append(wrap);
-    });
-    $("demo-status").textContent = ["Not started","6 / 6 details","Area corrected","Ready to confirm","Example confirmed"][step];
-    $("demo-instruction").textContent = instructions[step];
-    $("demo-next").textContent = actions[step]; $("demo-next").disabled = step === 4;
-  }
-  $("demo-next").addEventListener("click",() => { step = Math.min(4,step + 1); render(); });
-  $("demo-reset").addEventListener("click",() => { step = 0; render(); });
-  render();
-})();

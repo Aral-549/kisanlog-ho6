@@ -75,6 +75,7 @@ def _settings(tmp_path: Path) -> Settings:
         FIXTURES_DIR=REPO_ROOT / "fixtures",
         DEMO_MODE=True,
         AWS_BEDROCK_ENABLED=False,
+        OFFICER_PASSWORD="a-long-test-password",
     )
 
 
@@ -85,7 +86,10 @@ def _dialog(tmp_path: Path) -> tuple[DialogManager, ReportStore]:
 
 
 def _client(tmp_path: Path) -> TestClient:
-    return TestClient(create_app(_settings(tmp_path)))
+    client = TestClient(create_app(_settings(tmp_path)))
+    response = client.post("/api/officer/login", json={"password": "a-long-test-password"})
+    assert response.status_code == 200
+    return client
 
 
 def _log_report(client: TestClient, block: str | None, lang: str = "en-IN") -> str:
