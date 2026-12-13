@@ -2518,6 +2518,58 @@
     void sendTextTurn(val);
   });
 
+  // Demo data: synthetic farmers spoken through the real pipeline (reset -> turn-text),
+  // so every field, flag and cluster comes from the server, not from this list.
+  const DEMO_FARMERS = [
+    ["SYN-BLOCK-A", ["Mere dhan ke patte peele ho rahe hain, 2 acre mein, 1 hafte se", "Nahi, teen acre"]],
+    ["SYN-BLOCK-A", ["Dhan mein patte peele pad gaye hain, 1 acre mein, 5 din se"]],
+    ["SYN-BLOCK-A", ["Poore khet mein dhan ke patte peele ho gaye hain, 2 hafte se"]],
+    ["SYN-BLOCK-B", ["Makka mein keede lag gaye hain, patton mein ched hain, 2 acre mein"]],
+    ["SYN-BLOCK-B", ["Makke ke patte keede kha gaye, 1 acre mein, 4 din se"]],
+    ["SYN-BLOCK-B", ["Tamatar ke paudhe murjha rahe hain, aadha acre mein, 3 din se"]],
+    ["SYN-BLOCK-C", ["Gehun ke patton par bhure dhabbe hain, 3 acre mein, 10 din se", "Nahi, chaar acre"]],
+    ["SYN-BLOCK-C", ["Aloo ke patton par kaale dhabbe hain, 1 acre mein, 1 hafte se"]],
+  ];
+
+  async function loadDemoReports() {
+    const btn = $("load-demo-btn");
+    btn.disabled = true;
+    let done = 0;
+    try {
+      for (const [block, turns] of DEMO_FARMERS) {
+        btn.textContent = `Loading ${done + 1} of ${DEMO_FARMERS.length}…`;
+        const resp = await fetch("/api/session/reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lang: "hi-IN", block }),
+        });
+        if (!resp.ok) throw new Error(String(resp.status));
+        const s = await resp.json();
+        for (const text of turns) {
+          const r = await fetch("/api/turn-text", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: s.sessionId, requestId: crypto.randomUUID(), text, lang: "hi-IN" }),
+          });
+          if (!r.ok) throw new Error(String(r.status));
+        }
+        done += 1;
+        await refreshOfficerLog();
+      }
+      btn.textContent = "Demo reports loaded";
+    } catch {
+      btn.textContent = done ? `Loaded ${done}, then failed · retry` : "Could not load · retry";
+      btn.disabled = false;
+      return;
+    }
+    setTimeout(() => {
+      btn.textContent = "Load demo reports";
+      btn.disabled = false;
+    }, 3000);
+  }
+
+  $("load-demo-btn").addEventListener("click", () => void loadDemoReports());
+
   $("reset-demo-btn").addEventListener("click", async () => {
     try {
       await fetch("/api/reports/reset", { method: "POST" });
