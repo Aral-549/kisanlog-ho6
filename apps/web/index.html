@@ -219,8 +219,24 @@
                 <button id="btn-new-report" type="button" class="chip">New report</button>
                 <button id="btn-save-log" type="button" class="chip" disabled>Save</button>
               </div>
+              <div class="radar-controls" aria-label="Demo controls">
+                <label class="chip chip-select" for="block-select">
+                  <span>Block</span>
+                  <select id="block-select">
+                    <option value="SYN-BLOCK-A">SYN-BLOCK-A</option>
+                    <option value="SYN-BLOCK-B">SYN-BLOCK-B</option>
+                    <option value="SYN-BLOCK-C">SYN-BLOCK-C</option>
+                  </select>
+                </label>
+                <button id="btn-bad-signal" type="button" class="chip chip-signal" aria-pressed="false">Simulate bad signal</button>
+              </div>
             </div>
           </div>
+
+          <p id="offline-pill" class="offline-pill" role="status" hidden>
+            <span class="offline-dot" aria-hidden="true"></span>
+            <span id="offline-pill-text">Saved on phone · Syncs when signal returns</span>
+          </p>
 
           <form id="text-fallback-form" class="cm-composer" data-cm-composer autocomplete="off">
             <span class="cm-slot">
@@ -334,6 +350,7 @@
           </div>
           <button id="reset-demo-btn" type="button" class="btn btn-secondary btn-small">Reset demo</button>
         </header>
+        <section id="cluster-list" class="cluster-list" aria-label="Block outbreak clusters" hidden></section>
         <div id="officer-list" class="officer-list"></div>
         <p id="metrics-chip" class="muted metrics">LLM calls: 0</p>
       </div>

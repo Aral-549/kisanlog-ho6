@@ -17,8 +17,8 @@
   --cm-ink-3: var(--ink-tertiary, #6B736D);
   --cm-accent: var(--accent-forest, #14452F);
   --cm-accent-soft: var(--accent-forest-soft, #E8F2EC);
-  --cm-rec: var(--voice-active, #C85A17);
-  --cm-rec-soft: rgba(200, 90, 23, 0.10);
+  --cm-rec: var(--voice-active, #1E7A4C);
+  --cm-rec-soft: rgba(30, 122, 76, 0.10);
   --cm-spark: var(--accent-forest, #14452F);   /* KisanLog leaf mark, green */
   --cm-ring: rgba(20, 69, 47, 0.35);
   --cm-voice-bg: #181D1A;
@@ -54,8 +54,8 @@
   --accent-forest: #2F6B4F;
   --accent-forest-hover: #387A5B;
   --accent-forest-soft: rgba(127, 184, 154, 0.14);
-  --voice-active: #E07B4F;
-  --voice-ring: rgba(224, 123, 79, 0.28);
+  --voice-active: #3D9A6B;
+  --voice-ring: rgba(61, 154, 107, 0.28);
 
   --cm-bg: #141413;
   --cm-sheet: #1C1B19;
@@ -70,8 +70,8 @@
   --cm-ink-3: #8E8B82;
   --cm-accent: #7FB89A;
   --cm-accent-soft: rgba(127, 184, 154, 0.14);
-  --cm-rec: #E07B4F;
-  --cm-rec-soft: rgba(224, 123, 79, 0.14);
+  --cm-rec: #3D9A6B;
+  --cm-rec-soft: rgba(61, 154, 107, 0.14);
   --cm-spark: #7FB89A;
   --cm-ring: rgba(127, 184, 154, 0.5);
   --cm-voice-bg: #F0EEE6;

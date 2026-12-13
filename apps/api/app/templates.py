@@ -96,6 +96,28 @@ def get_full_readback(report: FieldReport, lang: str = "hi-IN") -> str:
     )
 
 
+def get_case_receipt(report: FieldReport, case_no: str, escalated: bool, lang: str = "hi-IN") -> str:
+    """Short shareable proof of a logged report (contracts/field-radar.md R12). No advice."""
+    crop = _disp(report.crop.display or report.crop.value, lang)
+    area = _disp(report.area_affected.display, lang)
+    symptom = _disp(report.symptom.display or report.symptom.value, lang)
+    since = _disp(report.since_when.display, lang)
+    day = (report.updatedAt or report.createdAt or "")[:10]
+    if _is_hi(lang):
+        status = "अधिकारी समीक्षा के लिए चिह्नित" if escalated else "दर्ज"
+        tail = " यह निदान नहीं है।" if escalated else ""
+        return (
+            f"केस #{case_no} · {crop} · {area} · {status}। "
+            f"लक्षण: {symptom}। समय: {since}। तारीख: {day}। किसान: {report.farmerRef}।{tail}"
+        )
+    status = "Escalated" if escalated else "Logged"
+    tail = " Flagged for officer review; this is not a diagnosis." if escalated else ""
+    return (
+        f"Case #{case_no} · {crop} · {area} · {status}. "
+        f"Symptom: {symptom}. Since: {since}. Date: {day}. Farmer: {report.farmerRef}.{tail}"
+    )
+
+
 def get_delta_readback(
     report: FieldReport,
     changed_fields: list[FieldName],
