@@ -47,6 +47,8 @@ class Settings(BaseModel):
     # get_settings enables competition mode by default for the running application.
     COMPETITION_MODE: bool = False
     OFFICER_PASSWORD: str = ""
+    # Demo only: when "1", /officer shows the officer password so judges can sign in.
+    OFFICER_SHOW_PASSWORD: bool = False
 
     SQLITE_PATH: Path = Field(default_factory=lambda: REPO_ROOT / "work" / "reports.db")
     FIXTURES_DIR: Path = Field(default_factory=lambda: REPO_ROOT / "fixtures")
@@ -114,6 +116,7 @@ def get_settings() -> Settings:
         ).strip(),
         AWS_BEDROCK_ENABLED=_parse_bool(os.environ.get("AWS_BEDROCK_ENABLED"), False),
         OFFICER_PASSWORD=os.environ.get("OFFICER_PASSWORD", "").strip().strip("\"'"),
+        OFFICER_SHOW_PASSWORD=_parse_bool(os.environ.get("OFFICER_SHOW_PASSWORD"), False),
         COMPETITION_MODE=_parse_bool(os.environ.get("COMPETITION_MODE"), True),
         SQLITE_PATH=sqlite_path,
         FIXTURES_DIR=fixtures_dir,
