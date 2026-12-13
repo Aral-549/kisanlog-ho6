@@ -23,6 +23,7 @@ def _sign(password: str, expires: str) -> str:
 
 def officer_auth(password: str):
     """Return (router, dependency). Passwords under 10 characters are refused."""
+    password = password.strip()
     router = APIRouter(prefix="/api/officer")
     failures: dict[str, list[float]] = {}
 
@@ -39,13 +40,15 @@ def officer_auth(password: str):
 
     @router.post("/login")
     async def login(body: Login, request: Request, response: Response) -> dict[str, bool]:
+        if not password:
+            raise HTTPException(503, "Officer sign-in is not set up. Add OFFICER_PASSWORD to .env and restart the server.")
         if len(password) < 10:
-            raise HTTPException(503, "Set OFFICER_PASSWORD (10+ characters) on the server")
+            raise HTTPException(503, f"OFFICER_PASSWORD on the server is too short ({len(password)} characters). Use 10 or more and restart.")
         ip = request.client.host if request.client else "?"
         recent = [t for t in failures.get(ip, []) if time.time() - t < 300]
         if len(recent) >= 5:
             raise HTTPException(429, "Too many attempts. Wait 5 minutes.")
-        if not hmac.compare_digest(body.password.encode(), password.encode()):
+        if not hmac.compare_digest(body.password.strip().encode(), password.encode()):
             failures[ip] = [*recent, time.time()]
             raise HTTPException(401, "Wrong password")
         expires = str(int(time.time()) + TTL)

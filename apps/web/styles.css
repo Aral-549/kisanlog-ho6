@@ -1899,10 +1899,20 @@ html { scroll-behavior: smooth; }
 .hero-contours { z-index: 0; }
 .hero-wrap, .landing-section, .proof-strip { position: relative; z-index: 1; }
 .eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .08em; color: var(--voice-active); }
-/* Sunset that deepens as you scroll */
-.sunset { --p: 0; position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; mix-blend-mode: multiply; opacity: var(--p); background: linear-gradient(180deg, #d9cdf0 0%, #ffd2a6 60%, #ffab73 100%); }
-.sunset i { position: absolute; right: 8%; top: calc(15% + var(--p) * 85%); width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, #ff9d3c, #f26a2e 70%); opacity: .7; }
-@media (prefers-reduced-motion: reduce) { .sunset { display: none; } }
+/* Farmland parallax: green field layers rise at different speeds, leaves drift as you scroll */
+.farm { --p: 0; position: fixed; left: 0; right: 0; bottom: 0; height: 44vh; z-index: 0; pointer-events: none; overflow: hidden; }
+.farm-layer { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; }
+.farm-layer.far { fill: #DCEBDD; transform: translateY(calc(var(--p) * -14px)); }
+.farm-layer.mid { fill: #BFD9C4; transform: translateY(calc(var(--p) * -34px)); }
+.farm-layer.mid .rows path { fill: none; stroke: #A5C9AD; stroke-width: 2; }
+.farm-layer.near { fill: #8DBB9B; transform: translateY(calc(var(--p) * -64px)); }
+.leaf { position: absolute; width: 14px; height: 22px; border-radius: 0 100% 0 100%; background: #4F9A6B; opacity: .45; }
+.leaf.l-a { left: 12%; bottom: 40%; transform: translate(calc(var(--p) * 90px), calc(var(--p) * -260px)) rotate(calc(var(--p) * 220deg)); }
+.leaf.l-b { left: 38%; bottom: 55%; transform: translate(calc(var(--p) * -70px), calc(var(--p) * -200px)) rotate(calc(var(--p) * -180deg)); width: 10px; height: 16px; }
+.leaf.l-c { left: 66%; bottom: 35%; transform: translate(calc(var(--p) * 60px), calc(var(--p) * -300px)) rotate(calc(var(--p) * 260deg)); }
+.leaf.l-d { left: 85%; bottom: 50%; transform: translate(calc(var(--p) * -90px), calc(var(--p) * -220px)) rotate(calc(var(--p) * -240deg)); width: 11px; height: 18px; }
+.farm[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .farm-layer, .leaf { transform: none !important; } .leaf { display: none; } }
 /* Profile */
 .profile { position: relative; margin-left: 8px; }
 .profile summary { list-style: none; cursor: pointer; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-forest); color: var(--bg-page); font-weight: 700; }

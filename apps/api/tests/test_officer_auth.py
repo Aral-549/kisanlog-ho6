@@ -24,3 +24,15 @@ def test_no_password_stays_locked(tmp_path):
     client = _client(tmp_path, "")
     assert client.post("/api/officer/login", json={"password": ""}).status_code == 503
     assert client.get("/api/reports").status_code == 401
+
+
+def test_short_password_explains_itself(tmp_path):
+    client = _client(tmp_path, "officer1")
+    resp = client.post("/api/officer/login", json={"password": "officer1"})
+    assert resp.status_code == 503
+    assert "too short" in resp.json()["detail"]
+
+
+def test_stray_spaces_in_password_are_ignored(tmp_path):
+    client = _client(tmp_path, " officer1234 ")
+    assert client.post("/api/officer/login", json={"password": "officer1234 "}).status_code == 200

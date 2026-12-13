@@ -113,7 +113,7 @@ def get_settings() -> Settings:
             "AWS_BEDROCK_MODEL_ID", "us.amazon.nova-lite-v1:0"
         ).strip(),
         AWS_BEDROCK_ENABLED=_parse_bool(os.environ.get("AWS_BEDROCK_ENABLED"), False),
-        OFFICER_PASSWORD=os.environ.get("OFFICER_PASSWORD", ""),
+        OFFICER_PASSWORD=os.environ.get("OFFICER_PASSWORD", "").strip().strip("\"'"),
         COMPETITION_MODE=_parse_bool(os.environ.get("COMPETITION_MODE"), True),
         SQLITE_PATH=sqlite_path,
         FIXTURES_DIR=fixtures_dir,

@@ -1956,7 +1956,9 @@
   const onScroll = () => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
     const p = elHero.hidden || max <= 0 ? 0 : Math.min(1, window.scrollY / max);
-    $("sunset").style.setProperty("--p", p.toFixed(3));
+    const farm = $("farm");
+    farm.hidden = elHero.hidden;
+    farm.style.setProperty("--p", p.toFixed(3));
   };
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("hashchange", onScroll);
