@@ -476,6 +476,9 @@ def _bot_prompt_texts() -> list[str]:
     for lang in ("hi-IN", "en-IN"):
         texts += [
             get_greeting(lang), get_escalation_message(lang), get_non_escalated_close(lang),
+            # Earlier escalation wording: cached reply audio can still be picked up by the mic.
+            "आपकी बताई समस्या प्रकोप के चेतावनी संकेत से मिलती है। कृपया अभी अपने स्थानीय कृषि अधिकारी से संपर्क करें। आपकी रिपोर्ट चिह्नित कर दी गई है।",
+            "What you described matches an outbreak warning sign. Please contact your local agriculture officer now. Your report has been flagged.",
             get_deflection_reply(lang), get_didnt_hear_reply(lang), get_deny_all_reply(lang),
         ]
         texts += [

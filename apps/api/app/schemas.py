@@ -188,6 +188,7 @@ class SyntheticFarmer(BaseModel):
 
 
 class TextTurnRequest(BaseModel):
+    requestId: str | None = Field(default=None, max_length=100)
     sessionId: str | None = None
     text: str = Field(..., min_length=1, max_length=1000)
     lang: str = "hi-IN"
@@ -222,3 +223,5 @@ class HealthResponse(BaseModel):
     pruneConfigured: bool = False
     awsBedrockEnabled: bool = False
     awsSessionValid: bool = False
+    streamingAvailable: bool = True
+    temporaryStorage: bool = False

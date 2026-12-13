@@ -1,9 +1,12 @@
-const CACHE_NAME = "kisanlog-shell-v11";
+const CACHE_NAME = "kisanlog-shell-v14";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/styles.css",
   "/app.js",
+  "/logo.svg",
+  "/icon-192.png",
+  "/icon-512.png",
   "/audio-worklet.js",
   "/manifest.webmanifest",
 ];
@@ -18,7 +21,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
+      Promise.all(keys.filter((k) => k.startsWith("kisanlog-shell-") && k !== CACHE_NAME).map((k) => caches.delete(k))),
     ).then(() => self.clients.claim()),
   );
 });
@@ -28,7 +31,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/")) {
     return;
   }
-  if (event.request.method !== "GET") {
+  if (url.origin !== self.location.origin || !SHELL_ASSETS.includes(url.pathname) || event.request.method !== "GET") {
     return;
   }
   event.respondWith(
@@ -40,6 +43,6 @@ self.addEventListener("fetch", (event) => {
         }
         return resp;
       })
-      .catch(() => caches.match(event.request)),
+      .catch(async () => (await caches.match(event.request)) || new Response("Offline", { status: 503 })),
   );
 });

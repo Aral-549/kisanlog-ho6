@@ -932,7 +932,7 @@
 
   function startPendingVoiceTurn(chunks, durationMs) {
     clearPendingVoiceTurn();
-    const turn = { socket: ws, chunks, durationMs, gotFinal: false, epoch: sessionEpoch, timer: null };
+    const turn = { socket: ws, requestId: activeTurnId, chunks, durationMs, gotFinal: false, epoch: sessionEpoch, timer: null };
     turn.timer = setTimeout(() => {
       if (pendingVoiceTurn !== turn) return;
       // Drop the stuck socket so a late answer cannot double-render, then use REST.
@@ -954,7 +954,7 @@
       setStatus(t("offline"));
       return;
     }
-    await sendRestClipFallback(mergeInt16Buffers(turn.chunks), turn.durationMs);
+    await sendRestClipFallback(mergeInt16Buffers(turn.chunks), turn.durationMs, turn.requestId);
   }
 
   function autoPlayReply(reply, sid) {
@@ -978,7 +978,9 @@
     return merged;
   }
 
-  async function sendRestClipFallback(pcmBytes, durationMs = 0) {
+  let activeTurnId = null;
+
+  async function sendRestClipFallback(pcmBytes, durationMs = 0, requestId = activeTurnId || crypto.randomUUID()) {
     const reqEpoch = sessionEpoch;
     setStatus(t("uploading"));
     showDraftFarmerBubble(t("uploading"));
@@ -988,6 +990,7 @@
     fd.append("isRawPcm", "true");
     if (sessionId) fd.append("sessionId", sessionId);
 
+    fd.append("requestId", requestId);
     try {
       const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
       if (reqEpoch !== sessionEpoch) return;
@@ -1288,11 +1291,12 @@
     if (!turnMissedWsFrames && socketOk && turnSocket === ws && sentFrameCount === turnPcmChunks.length) {
       setStatus(t("processing"));
       if (draftFarmerBubble) showDraftFarmerBubble(t("processing"));
-      ws.send(JSON.stringify({ type: "end_turn" }));
+      activeTurnId = crypto.randomUUID();
+      ws.send(JSON.stringify({ type: "end_turn", requestId: activeTurnId }));
       startPendingVoiceTurn(turnPcmChunks, elapsedMs);
     } else {
       if (socketOk && sentFrameCount > 0) ws.send(JSON.stringify({ type: "cancel" }));
-      await sendRestClipFallback(mergeInt16Buffers(turnPcmChunks), elapsedMs);
+      await sendRestClipFallback(mergeInt16Buffers(turnPcmChunks), elapsedMs, crypto.randomUUID());
     }
   }
 
@@ -1312,7 +1316,7 @@
       const resp = await fetch("/api/turn-text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, text: trimmed.slice(0, 1000), lang: speechLang() }),
+        body: JSON.stringify({ sessionId, requestId: crypto.randomUUID(), text: trimmed.slice(0, 1000), lang: speechLang() }),
       });
       if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
@@ -1528,6 +1532,7 @@
 
     const stale = () => !callActive || mySeq !== callSeq || reqEpoch !== sessionEpoch;
     let payload = null;
+    fd.append("requestId", crypto.randomUUID());
     try {
       const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
       if (resp.ok) payload = await resp.json();
@@ -1858,4 +1863,29 @@
   applyCopy();
   applyView();
   void startNewReport();
+})();
+
+(() => {
+  "use strict";
+  const fields = [["Crop","Paddy"],["Sowing date","1 November 2026"],["Growth stage","Tillering"],["Symptom","Yellow leaves"],["Area affected","2 acres"],["Since when","2 weeks"]];
+  const instructions = ["Start by filling the report from this example.", "All six details are filled. Now correct only the area.", "Area corrected to 5 acres. The other five details are unchanged.", "Review all six details. Nothing has been saved.", "Example confirmed locally. No report was saved to the server."];
+  const actions = ["1. Fill example report", "2. Change area to 5 acres", "3. Review the details", "4. Confirm example", "Example complete"];
+  let step = 0;
+  const $ = (id) => document.getElementById(id);
+  function render() {
+    $("demo-fields").replaceChildren();
+    fields.forEach(([label,value],i) => {
+      const wrap = document.createElement("div");
+      const dt = document.createElement("dt"); dt.textContent = label;
+      const dd = document.createElement("dd"); dd.textContent = step ? value : "Not provided yet";
+      if (i === 4 && step >= 2) { wrap.className = "corrected"; const old = document.createElement("del"); old.textContent = "2 acres"; dd.replaceChildren(old,document.createTextNode(" → 5 acres · Corrected")); }
+      wrap.append(dt,dd); $("demo-fields").append(wrap);
+    });
+    $("demo-status").textContent = ["Not started","6 / 6 details","Area corrected","Ready to confirm","Example confirmed"][step];
+    $("demo-instruction").textContent = instructions[step];
+    $("demo-next").textContent = actions[step]; $("demo-next").disabled = step === 4;
+  }
+  $("demo-next").addEventListener("click",() => { step = Math.min(4,step + 1); render(); });
+  $("demo-reset").addEventListener("click",() => { step = 0; render(); });
+  render();
 })();

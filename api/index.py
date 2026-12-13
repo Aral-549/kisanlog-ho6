@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "apps" / "api"))
 
 os.environ.setdefault("SQLITE_PATH", "/tmp/kisanlog/reports.db")
 os.environ.setdefault("ENVIRONMENT", "production")
+os.environ.setdefault("COMPETITION_MODE", "1")
 
 from app.main import app  # noqa: E402
 

@@ -10,3 +10,7 @@ docs
 *.pdf
 apps/web/tsconfig.tsbuildinfo
 apps/api/tests
+
+.vscode
+*.bundle
+apps/web/tests
