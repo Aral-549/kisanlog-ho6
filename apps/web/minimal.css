@@ -124,3 +124,30 @@ html, body { overflow-x: clip; }
   .ks-chev, .report-body, .view-chat:not([hidden]), .ks-s-check path { transition: none !important; animation: none !important; }
   .ks-mark, .ks-s-dots i, .ks-field.is-error { animation: none !important; }
 }
+
+/* ---------- Landing polish: readable accents, calm dark hills, flat sign-in backdrop ---------- */
+.eyebrow, .replay-toggle { color: var(--accent-forest); }                 /* dark green stays legible over the pastel hills */
+#login .ks-backdrop { background: var(--bg-page); }                       /* opaque: the hero never bleeds through the sheet */
+:root[data-theme="dark"] .hero-accent,
+:root[data-theme="dark"] .underlined,
+:root[data-theme="dark"] .hand-underline,
+:root[data-theme="dark"] .replay-chip,
+:root[data-theme="dark"] .eyebrow,
+:root[data-theme="dark"] .replay-toggle,
+:root[data-theme="dark"] .role-pill,
+:root[data-theme="dark"] .officer-portal-link,
+:root[data-theme="dark"] .topbar .brand-mark { color: var(--cm-accent); }   /* #7FB89A text; --accent-forest stays for button fills */
+:root[data-theme="dark"] .hand-underline { opacity: 0.8; }
+:root[data-theme="dark"] .farm { opacity: 0.7; }
+:root[data-theme="dark"] .farm-layer.far { fill: #1C2A22; }
+:root[data-theme="dark"] .farm-layer.mid { fill: #22352A; }
+:root[data-theme="dark"] .farm-layer.mid .rows path { stroke: #2A4033; }
+:root[data-theme="dark"] .farm-layer.near { fill: #2A4033; }
+:root[data-theme="dark"] .hero-contours { opacity: 1; }
+:root[data-theme="dark"] .hero-contours g { stroke: rgba(255, 255, 255, 0.06); }
+/* the replay's "correction" flash used light amber with light text in dark mode */
+:root[data-theme="dark"] { --correct-bg: rgba(224, 169, 59, 0.16); --correct-border: #B88A2E; --correct-ink: #F0C46A; }
+@media (max-width: 599px) {
+  :root[data-theme="dark"] .farm { height: 28vh; }
+  :root[data-theme="dark"] .hero-contours { opacity: 0.6; }
+}

@@ -1906,6 +1906,7 @@ html { scroll-behavior: smooth; }
 
 /* Keep background lines behind content */
 .hero-contours { z-index: 0; }
+.hero-contours g { stroke: #E4DEC9; }
 .hero-wrap, .landing-section, .proof-strip { position: relative; z-index: 1; }
 .eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .08em; color: var(--voice-active); }
 /* Farmland parallax: green field layers rise at different speeds, leaves drift as you scroll */

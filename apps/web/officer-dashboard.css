@@ -96,13 +96,13 @@
 .od-graph-panel { padding: 14px 14px 10px; }
 .od-toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
 .od-tool-group { display: flex; align-items: center; min-width: 0; max-width: 100%; }
-.od-tool-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--od-ink-3); margin-right: 8px; }
+.od-tool-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--od-ink-3); margin-right: 8px; white-space: nowrap; flex: none; }
 
 /* Group-by segmented pill bar with sliding indicator */
 .od-seg { position: relative; display: inline-flex; padding: 3px; border-radius: 999px; background: var(--od-subtle); border: 1px solid var(--od-line); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .od-seg::-webkit-scrollbar { display: none; }
 .od-seg-ind { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 999px; background: var(--od-surface); border: 1px solid var(--od-line-strong); transition: transform 320ms var(--od-ease), width 320ms var(--od-ease); }
-.od-seg-btn { position: relative; z-index: 1; height: 32px; padding: 0 14px; border: 0; background: none; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--od-ink-3) !important; white-space: nowrap; transition: color 200ms linear; }
+.od-seg-btn { position: relative; z-index: 1; height: 32px; padding: 0 14px; border: 0; background: none; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--od-ink-2) !important; white-space: nowrap; transition: color 200ms linear; }
 .od-seg-btn[aria-pressed="true"] { color: var(--od-ink) !important; }
 
 .od-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -115,6 +115,7 @@
 .od-svg { display: block; width: 100%; height: auto; max-height: 460px; overflow: visible; user-select: none; -webkit-user-select: none; }
 .od-svg text { font-family: var(--od-sans); fill: var(--od-ink); }
 .od-center circle { fill: var(--od-page); stroke: var(--od-ink); stroke-width: 1; }
+.od-center.is-empty { display: none; }
 .od-center .od-center-n { font-family: var(--od-serif); font-size: 18px; font-weight: 500; }
 .od-center .od-center-l { font-size: 9px; font-weight: 600; letter-spacing: 0.08em; fill: var(--od-ink-3); }
 
@@ -341,7 +342,7 @@
 .op-login { z-index: 60; }
 .op-login .ks-backdrop { background: var(--bg-page); opacity: 1; }       /* flat paper/charcoal, no drop shadow, no chips */
 .op-login.is-leaving { opacity: 0; transition: opacity 200ms ease; }
-.ks-seg a.ks-seg-btn { display: grid; place-items: center; text-decoration: none; }
+.ks-seg .ks-seg-btn { display: grid; place-items: center; text-align: center; text-decoration: none; }
 .ks-seg .ks-seg-btn[aria-current="page"] { color: var(--bg-page); }
 .ks-seg a.ks-seg-btn:not([aria-current]) { color: var(--ink-secondary); }
 .op-login .ks-sheet { box-shadow: none; }
