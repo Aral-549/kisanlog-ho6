@@ -351,7 +351,8 @@
 
   // ---------- Chat bubbles ----------
   function clearDraftFarmerBubble() {
-    if (window.ClaudeMotion) window.ClaudeMotion.transcript.commitAndDismiss({ delayMs: 150 });
+    // An older turn finishing must not wipe the live strip of a newer recording.
+    if (window.ClaudeMotion && !isRecording) window.ClaudeMotion.transcript.commitAndDismiss({ delayMs: 150 });
     if (draftFarmerBubble && draftFarmerBubble.parentNode) {
       draftFarmerBubble.parentNode.removeChild(draftFarmerBubble);
     }
@@ -1292,7 +1293,7 @@
 
     if (!turnMissedWsFrames && socketOk && turnSocket === ws && sentFrameCount === turnPcmChunks.length) {
       setStatus(t("processing"));
-      if (draftFarmerBubble) showDraftFarmerBubble(t("processing"));
+      if (window.ClaudeMotion || draftFarmerBubble) showDraftFarmerBubble(t("processing"));
       ws.send(JSON.stringify({ type: "end_turn" }));
       startPendingVoiceTurn(turnPcmChunks, elapsedMs);
     } else {
@@ -1380,6 +1381,7 @@
       clearDraftFarmerBubble();
       clearThinkingBubble();
       elChatMessages.innerHTML = "";
+      if (window.ClaudeMotion) window.ClaudeMotion.greeting.show();
       renderSession(session);
       setStatus(t("ready"));
       connectSttSocket(true);
@@ -1547,6 +1549,7 @@
 
     const text = payload && payload.turn_final ? String(payload.turn_final.text || "").trim() : "";
     if (!payload || !text) {
+      setCallCaption(""); // drop the farmer's "…" placeholder line first
       setCallCaption(payload ? t("callRetry") : t("offline"));
       setCallState(callMuted ? "muted" : "listening");
       return;
@@ -1871,6 +1874,17 @@
   const cmScript = document.createElement("script");
   cmScript.src = "/claude-motion.js";
   cmScript.async = false;
+  // Without the motion layer the send arrow stays hidden and Enter adds a newline;
+  // keep text sending working on our own.
+  cmScript.onerror = () => {
+    elTextForm.classList.add("has-text");
+    elTextInput.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      if (typeof elTextForm.requestSubmit === "function") elTextForm.requestSubmit();
+      else $("send-text-btn").click();
+    });
+  };
   document.head.appendChild(cmScript);
 
   registerServiceWorker();

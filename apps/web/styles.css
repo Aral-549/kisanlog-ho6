@@ -656,10 +656,10 @@ body.in-home .topbar-inner {
 }
 
 @keyframes rpFlash {
-  0%, 45% { background-color: #FFFFFF; border-color: #E4DEC9; }
-  48% { background-color: #FEF3C7; border-color: #D97706; }
-  66%, 94% { background-color: #FFFFFF; border-color: #D97706; }
-  100% { background-color: #FFFFFF; border-color: #E4DEC9; }
+  0%, 45% { background-color: var(--bg-surface); border-color: var(--line-hairline); }
+  48% { background-color: var(--correct-bg); border-color: var(--correct-border); }
+  66%, 94% { background-color: var(--bg-surface); border-color: var(--correct-border); }
+  100% { background-color: var(--bg-surface); border-color: var(--line-hairline); }
 }
 
 @keyframes rpStamp {
@@ -1802,10 +1802,10 @@ body.in-call .topbar {
 
 @keyframes fieldFlash {
   from {
-    background-color: #FEF3C7;
+    background-color: var(--correct-bg);
   }
   to {
-    background-color: #FFFFFF;
+    background-color: var(--bg-surface);
   }
 }
 
