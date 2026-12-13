@@ -120,6 +120,14 @@ resolved — it's just hidden until the next rewrite.
 - **Status:** fixed (144/144 tests; live 3-turn session fills crop, symptom, area, duration with the symptom kept)
 - **Known, not fixed:** echoes with no punctuation at all, the readback text, and Latin transliteration of the Hindi prompts are not stripped; once any symptom is on record, a model outbreak vote with an invented quote still counts (recall-first choice).
 
+## 2026-12-13 — Motion layer review (PR #5)
+- **Symptom:** In dark theme, filled report fields were white with cream text (1.1:1). If `claude-motion.js` failed to load, typed text could not be sent. The greeting did not return after New report. An older turn finishing wiped a newer recording's live strip. "Processing…" never showed in the strip. A call retry left a stray "…" caption.
+- **Root cause:** `fieldFlash`/`rpFlash` ended on hard-coded `#FFFFFF` with fill-mode both; send button visibility depended on the JS layer; `startNewReport` re-filled the chat before the greeting observer ran; `draftFarmerBubble` is always null under the motion layer, so the ownership and processing branches never ran.
+- **Stage/module:** `apps/web/styles.css`, `apps/web/app.js`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case33_motion_layer_review_guards`
+- **Status:** fixed (145/145 tests; browser: dark filled card rgb(28,27,25) on rgb(245,244,239); greeting returns; send works with the motion script blocked)
+- **Known, not fixed (inside the unedited claude-motion.js):** typing one letter dismisses the greeting; recording bar appears only once the script loads.
+
 ## 2026-12-12 — Frontend v2 review minors M1-M10
 - **Symptom:** Held Enter toggled recording (M1); a stale press stopped the next press's mic (M2); a 350-700 ms press before the mic was live did nothing (M3); a non-JSON 200 on reset hung on "Connecting…" (M4); leaving chat or hiding the app sent half a sentence and played the reply elsewhere (M5); a reply played over a live mic and removed its bubble (M6); browser speech could leave "speaking" stuck and blob URLs leaked (M7); every capture error said "mic blocked" (M8); first Safari press could stay suspended (M9); second finger stopped recording, no timeout on a hung permission prompt, raw upstream errors in the status line (M10).
 - **Root cause:** See `work/adversarial-frontend-v2.md` for each sequence.

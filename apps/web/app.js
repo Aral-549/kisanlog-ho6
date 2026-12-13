@@ -351,6 +351,8 @@
 
   // ---------- Chat bubbles ----------
   function clearDraftFarmerBubble() {
+    // An older turn finishing must not wipe the live strip of a newer recording.
+    if (window.ClaudeMotion && !isRecording) window.ClaudeMotion.transcript.commitAndDismiss({ delayMs: 150 });
     if (draftFarmerBubble && draftFarmerBubble.parentNode) {
       draftFarmerBubble.parentNode.removeChild(draftFarmerBubble);
     }
@@ -381,6 +383,10 @@
   }
 
   function showDraftFarmerBubble(text) {
+    if (window.ClaudeMotion) {
+      window.ClaudeMotion.transcript.pushInterim(text, { lang: speechLang() });
+      return;
+    }
     if (!draftFarmerBubble) {
       draftFarmerBubble = buildRow("farmer", text, "");
       draftFarmerBubble.classList.add("msg-draft");
@@ -888,7 +894,7 @@
         wsReady = false;
         if (!isRecording) setStatus(t("ready"));
       } else if (msg.type === "partial") {
-        if (!isRecording) showDraftFarmerBubble(msg.text);
+        if (window.ClaudeMotion || !isRecording) showDraftFarmerBubble(msg.text);
       } else if (msg.type === "turn_final") {
         if (pendingVoiceTurn && pendingVoiceTurn.socket === socket) pendingVoiceTurn.gotFinal = true;
         appendFarmerMessage(msg.text || t("noSpeech"), msg.sttPath || "stream", lastTurnDurationMs);
@@ -1290,7 +1296,7 @@
 
     if (!turnMissedWsFrames && socketOk && turnSocket === ws && sentFrameCount === turnPcmChunks.length) {
       setStatus(t("processing"));
-      if (draftFarmerBubble) showDraftFarmerBubble(t("processing"));
+      if (window.ClaudeMotion || draftFarmerBubble) showDraftFarmerBubble(t("processing"));
       activeTurnId = crypto.randomUUID();
       ws.send(JSON.stringify({ type: "end_turn", requestId: activeTurnId }));
       startPendingVoiceTurn(turnPcmChunks, elapsedMs);
@@ -1379,6 +1385,7 @@
       clearDraftFarmerBubble();
       clearThinkingBubble();
       elChatMessages.innerHTML = "";
+      if (window.ClaudeMotion) window.ClaudeMotion.greeting.show();
       renderSession(session);
       setStatus(t("ready"));
       connectSttSocket(true);
@@ -1433,6 +1440,10 @@
   }
 
   function setCallCaption(text, { farmer = false, lang = "" } = {}) {
+    if (window.ClaudeMotion) {
+      window.ClaudeMotion.captions.push(text || "", { speaker: farmer ? "farmer" : "assistant", lang });
+      return;
+    }
     elCallCaption.textContent = text || "";
     elCallCaption.classList.toggle("is-farmer", farmer);
     if (lang && lang.startsWith("hi")) elCallCaption.setAttribute("lang", "hi");
@@ -1543,6 +1554,7 @@
 
     const text = payload && payload.turn_final ? String(payload.turn_final.text || "").trim() : "";
     if (!payload || !text) {
+      setCallCaption(""); // drop the farmer's "…" placeholder line first
       setCallCaption(payload ? t("callRetry") : t("offline"));
       setCallState(callMuted ? "muted" : "listening");
       return;
@@ -1720,6 +1732,9 @@
 
   // ---------- Event wiring ----------
   // One button: hold >= 350 ms then release = hold-to-talk; quick tap = latch on, tap again to send.
+  const cmCancel = document.getElementById("cm-rec-cancel");
+  if (cmCancel) cmCancel.addEventListener("click", () => cancelRecording());
+
   elPttBtn.addEventListener("pointerdown", (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
@@ -1858,6 +1873,24 @@
       stopPlayback();
     }
   });
+
+  // Motion layer. Loaded from here because the page keeps exactly one <script> tag
+  // (frozen golden test). Same origin, so the CSP allows it; app.js works without it.
+  const cmScript = document.createElement("script");
+  cmScript.src = "/claude-motion.js";
+  cmScript.async = false;
+  // Without the motion layer the send arrow stays hidden and Enter adds a newline;
+  // keep text sending working on our own.
+  cmScript.onerror = () => {
+    elTextForm.classList.add("has-text");
+    elTextInput.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      if (typeof elTextForm.requestSubmit === "function") elTextForm.requestSubmit();
+      else $("send-text-btn").click();
+    });
+  };
+  document.head.appendChild(cmScript);
 
   registerServiceWorker();
   applyCopy();

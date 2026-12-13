@@ -267,11 +267,18 @@ body.in-officer .text-link {
 /* Narrow phones in chat: the top bar keeps Back, brand, fields pill and language.
    The officer queue stays one tap away from the escalation card and the home view. */
 @media (max-width: 480px) {
-  body.in-chat .text-link {
+  body.in-chat .text-link,
+  body.in-chat [data-cm-theme-toggle] {
     display: none;
   }
   .lang-pill select {
     max-width: 8rem;
+  }
+  body.in-home .lang-pill select {
+    max-width: 5.5rem;
+  }
+  [data-cm-theme-toggle] {
+    padding: 0 10px;
   }
 }
 
@@ -649,10 +656,10 @@ body.in-home .topbar-inner {
 }
 
 @keyframes rpFlash {
-  0%, 45% { background-color: #FFFFFF; border-color: #E4DEC9; }
-  48% { background-color: #FEF3C7; border-color: #D97706; }
-  66%, 94% { background-color: #FFFFFF; border-color: #D97706; }
-  100% { background-color: #FFFFFF; border-color: #E4DEC9; }
+  0%, 45% { background-color: var(--bg-surface); border-color: var(--line-hairline); }
+  48% { background-color: var(--correct-bg); border-color: var(--correct-border); }
+  66%, 94% { background-color: var(--bg-surface); border-color: var(--correct-border); }
+  100% { background-color: var(--bg-surface); border-color: var(--line-hairline); }
 }
 
 @keyframes rpStamp {
@@ -1795,10 +1802,10 @@ body.in-call .topbar {
 
 @keyframes fieldFlash {
   from {
-    background-color: #FEF3C7;
+    background-color: var(--correct-bg);
   }
   to {
-    background-color: #FFFFFF;
+    background-color: var(--bg-surface);
   }
 }
 
