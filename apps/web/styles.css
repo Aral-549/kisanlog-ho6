@@ -1876,6 +1876,505 @@ body.in-call .topbar {
 .example-fields div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-hairline); }
 .example-fields .corrected { background: var(--correct-bg); color: var(--correct-ink); }
 
+html { scroll-behavior: smooth; }
+.reveal { opacity: 0; transform: translateY(36px); transition: opacity .6s var(--ease-out), transform .6s var(--ease-out); }
+.reveal.in-view { opacity: 1; transform: none; }
+.login { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; overflow: auto;
+  background: radial-gradient(circle at 20% 15%, rgba(200,90,23,.35), transparent 45%), linear-gradient(150deg, var(--accent-forest), var(--accent-forest-hover)); }
+.login[hidden] { display: none; }
+.login-card { width: min(400px, 100%); display: grid; gap: 14px; text-align: center; padding: 32px 24px; border-radius: 24px; background: var(--bg-page); color: var(--ink-primary); box-shadow: 0 24px 60px rgba(0,0,0,.3); animation: rise .7s var(--ease-out) both; }
+.login-card img { margin: 0 auto; }
+.login-card h2 { margin: 0; font-family: var(--font-display); color: var(--accent-forest); }
+.login-card label { display: grid; gap: 4px; text-align: left; font-weight: 600; }
+.login-card input { font: inherit; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.login-card small { color: var(--ink-tertiary); }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+.my-reports { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+.my-reports details { flex: 1; min-width: 0; }
+.my-reports summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.saved-card { background: var(--accent-forest-soft); border: 1px solid var(--accent-forest); border-radius: 16px; padding: 16px; margin: 12px 0; }
+.saved-card dl div, .my-reports dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line-hairline); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .login-card { animation: none; } }
+
+.splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--bg-page); background: linear-gradient(150deg, var(--accent-forest), var(--accent-forest-hover)); animation: splash-out .6s var(--ease-out) 1.6s forwards; }
+.splash img { background: var(--bg-page); border-radius: 28px; padding: 12px; animation: splash-pop .8s var(--ease-out) both; }
+.splash strong { font: 700 2.4rem var(--font-display); animation: splash-pop .8s var(--ease-out) .2s both; }
+.splash span { animation: splash-pop .8s var(--ease-out) .4s both; }
+@keyframes splash-pop { from { opacity: 0; transform: translateY(20px) scale(.85); } }
+@keyframes splash-out { to { opacity: 0; transform: scale(1.06); visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .splash { display: none; } }
+
+/* Keep background lines behind content */
+.hero-contours { z-index: 0; }
+.hero-wrap, .landing-section, .proof-strip { position: relative; z-index: 1; }
+.eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .08em; color: var(--voice-active); }
+/* Farmland parallax: green field layers rise at different speeds, leaves drift as you scroll */
+.farm { --p: 0; position: fixed; left: 0; right: 0; bottom: 0; height: 44vh; z-index: 0; pointer-events: none; overflow: hidden; }
+.farm-layer { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; }
+.farm-layer.far { fill: #DCEBDD; transform: translateY(calc(var(--p) * -14px)); }
+.farm-layer.mid { fill: #BFD9C4; transform: translateY(calc(var(--p) * -34px)); }
+.farm-layer.mid .rows path { fill: none; stroke: #A5C9AD; stroke-width: 2; }
+.farm-layer.near { fill: #8DBB9B; transform: translateY(calc(var(--p) * -64px)); }
+.leaf { position: absolute; width: 14px; height: 22px; border-radius: 0 100% 0 100%; background: #4F9A6B; opacity: .45; }
+.leaf.l-a { left: 12%; bottom: 40%; transform: translate(calc(var(--p) * 90px), calc(var(--p) * -260px)) rotate(calc(var(--p) * 220deg)); }
+.leaf.l-b { left: 38%; bottom: 55%; transform: translate(calc(var(--p) * -70px), calc(var(--p) * -200px)) rotate(calc(var(--p) * -180deg)); width: 10px; height: 16px; }
+.leaf.l-c { left: 66%; bottom: 35%; transform: translate(calc(var(--p) * 60px), calc(var(--p) * -300px)) rotate(calc(var(--p) * 260deg)); }
+.leaf.l-d { left: 85%; bottom: 50%; transform: translate(calc(var(--p) * -90px), calc(var(--p) * -220px)) rotate(calc(var(--p) * -240deg)); width: 11px; height: 18px; }
+.farm[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .farm-layer, .leaf { transform: none !important; } .leaf { display: none; } }
+/* Profile */
+.profile { position: relative; margin-left: 8px; }
+.profile summary { list-style: none; cursor: pointer; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-forest); color: var(--bg-page); font-weight: 700; }
+.profile summary::-webkit-details-marker { display: none; }
+.profile-menu { position: absolute; right: 0; top: 48px; z-index: 50; display: grid; gap: 8px; min-width: 190px; padding: 16px; border-radius: 16px; background: var(--bg-surface); border: 1px solid var(--line-hairline); box-shadow: 0 12px 32px rgba(0,0,0,.14); }
+/* Officer dashboard */
+.officer-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+.officer-stats div { display: grid; padding: 16px; border-radius: 16px; background: var(--bg-surface); border: 1px solid var(--line-hairline); }
+.officer-stats strong { font: 700 2rem var(--font-display); color: var(--accent-forest); }
+.officer-stats div:nth-child(2) strong { color: var(--alert-solid); }
+.officer-search { width: 100%; box-sizing: border-box; font: inherit; padding: 12px 16px; margin-bottom: 12px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.officer-card[hidden] { display: none; }
+
+[hidden] { display: none !important; }
+.officer-page { padding-top: 32px; padding-bottom: 32px; }
+.officer-page .login-card { margin: 8vh auto; border: 1px solid var(--line-hairline); }
+.ping { padding: 14px 16px; border-radius: 12px; background: var(--alert-bg); border: 1px solid var(--alert-border); color: var(--alert-ink); font-weight: 700; }
+
+/* ==========================================================================
+   Premium Polish Layer — Auth, Topbar, Dashboard & Officer Triage
+   ========================================================================== */
+
+/* Topbar alignment & profile menu */
+.topbar {
+  background: rgba(250, 247, 240, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.topbar-right {
+  gap: 8px;
+}
+
+.role-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-forest-soft);
+  color: var(--accent-forest);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.officer-portal-link {
+  min-height: 36px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--accent-forest);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.officer-portal-link:hover {
+  background: var(--accent-forest-soft);
+  border-color: var(--accent-forest);
+  text-decoration: none;
+}
+
+body.in-chat .officer-portal-link {
+  display: none;
+}
+
+@media (max-width: 540px) {
+  body.in-home .officer-portal-link {
+    display: none;
+  }
+}
+
+.profile {
+  position: relative;
+  margin-left: 2px;
+  flex: none;
+}
+
+.profile summary {
+  list-style: none;
+  cursor: pointer;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-forest);
+  color: #FFFFFF;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(20, 69, 47, 0.22);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.profile summary:hover {
+  background: var(--accent-forest-hover);
+  transform: scale(1.03);
+}
+
+.profile summary::-webkit-details-marker {
+  display: none;
+}
+
+.profile-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  display: grid;
+  gap: 10px;
+  min-width: 220px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-hairline);
+  box-shadow: 0 18px 40px rgba(24, 29, 26, 0.14);
+}
+
+.profile-meta {
+  display: grid;
+  gap: 2px;
+}
+
+.profile-meta strong {
+  font-size: 0.9375rem;
+  color: var(--ink-primary);
+}
+
+.menu-sep {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line-hairline);
+}
+
+.menu-link {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--accent-forest);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.menu-link:hover {
+  background: var(--accent-forest-soft);
+}
+
+.menu-logout {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Login & Officer Sign-in Modal / Card */
+.login {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(200, 90, 23, 0.24), transparent 46%),
+    radial-gradient(circle at 85% 88%, rgba(79, 154, 107, 0.25), transparent 50%),
+    linear-gradient(155deg, #103826 0%, #14452F 55%, #0D2D1E 100%);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 430px;
+  margin: auto;
+  display: grid;
+  gap: 18px;
+  text-align: left;
+  padding: 32px 28px;
+  border-radius: 24px;
+  background: var(--bg-page);
+  color: var(--ink-primary);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.36);
+  animation: rise 480ms var(--ease-out) both;
+}
+
+.officer-login-card {
+  border: 1px solid var(--line-hairline);
+  box-shadow: 0 18px 44px rgba(24, 29, 26, 0.08);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.login-brand img {
+  margin: 0;
+  width: 52px;
+  height: 52px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-hairline);
+}
+
+.login-badge {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--accent-forest-soft);
+  color: var(--accent-forest);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.login-head {
+  display: grid;
+  gap: 4px;
+}
+
+.login-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.login-hindi {
+  margin: 2px 0 0;
+  color: var(--accent-forest);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.login-sub {
+  margin: 4px 0 0;
+  color: var(--ink-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.login-fields {
+  display: grid;
+  gap: 14px;
+}
+
+.login-card label {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.opt-tag {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--ink-tertiary);
+}
+
+.login-card input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  font-size: 1rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.login-card input:focus {
+  outline: none;
+  border-color: var(--accent-forest);
+  box-shadow: 0 0 0 3px rgba(20, 69, 47, 0.16);
+}
+
+.login-submit {
+  width: 100%;
+  min-height: 52px;
+  box-shadow: 0 8px 20px rgba(20, 69, 47, 0.2);
+}
+
+.login-foot {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line-hairline);
+}
+
+.login-card small {
+  color: var(--ink-tertiary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.login-error {
+  color: var(--alert-ink) !important;
+  font-weight: 600;
+}
+
+.login-error:empty {
+  display: none;
+}
+
+.login-officer-link {
+  color: var(--accent-forest);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-officer-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Keep farmland hills strictly on landing */
+body:not(.in-home) .farm {
+  display: none !important;
+}
+
+/* Saved reports drawer & confirmation card in chat */
+.my-reports {
+  margin-bottom: 14px;
+}
+
+.my-reports-card {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-hairline);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.my-reports-card > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.my-reports-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.my-reports-card[open] > summary {
+  border-bottom: 1px solid var(--line-hairline);
+  background: var(--bg-subtle);
+}
+
+.my-reports-card[open] .chev {
+  transform: rotate(180deg);
+}
+
+.my-reports-list {
+  padding: 10px 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.my-reports-list details {
+  padding: 10px 12px;
+  border: 1px solid var(--line-hairline);
+  border-radius: 10px;
+  background: var(--bg-page);
+}
+
+.my-reports-list summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.my-reports-list dl,
+.saved-card dl {
+  margin: 8px 0 0;
+}
+
+.saved-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--accent-forest);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 8px 0;
+  box-shadow: 0 10px 26px rgba(20, 69, 47, 0.08);
+  display: grid;
+  gap: 12px;
+}
+
+.saved-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.saved-card-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  color: var(--accent-forest);
+}
+
+.saved-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--accent-forest-soft);
+  color: var(--accent-forest);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.saved-card dl div:last-child,
+.my-reports dl div:last-child {
+  border-bottom: 0;
+}
+
+.saved-card dl dt,
+.my-reports dl dt {
+  color: var(--ink-secondary);
+  font-size: 0.8125rem;
+}
+
+.saved-card dl dd,
+.my-reports dl dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Officer portal dashboard & responsive stat grid */
 /* ---------- Field radar (contracts/field-radar.md) ---------- */
 .radar-controls {
   display: flex;
@@ -2000,12 +2499,99 @@ body.in-call .topbar {
   overflow-wrap: anywhere;
 }
 
-.receipt-actions {
+.officer-actions, .receipt-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
+.officer-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.officer-stats div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-hairline);
+}
+
+.officer-stats strong {
+  font: 700 clamp(1.4rem, 4vw, 2rem) var(--font-display);
+  line-height: 1.1;
+  color: var(--accent-forest);
+  font-variant-numeric: tabular-nums;
+}
+
+.officer-stats div:nth-child(2) strong {
+  color: var(--alert-solid);
+}
+
+.officer-stats span {
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+  line-height: 1.3;
+}
+
+.officer-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.officer-toolbar .officer-search {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+  background: var(--bg-surface);
+}
+
+.filter-chip[aria-pressed="true"] {
+  background: var(--alert-bg);
+  border-color: var(--alert-border);
+  color: var(--alert-ink);
+  font-weight: 600;
+}
+
+.officer-card-head {
+  justify-content: space-between;
+}
+
+.officer-fields dd.is-missing {
+  color: var(--ink-tertiary);
+  font-weight: 500;
+}
+
+.officer-empty {
+  padding: 24px 16px;
+  text-align: center;
+  background: var(--bg-surface);
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+}
+
+@media (max-width: 480px) {
+  .login-card {
+    padding: 24px 20px;
+  }
+
+  .officer-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .officer-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 .receipt-actions .btn {
   display: inline-flex;
   align-items: center;

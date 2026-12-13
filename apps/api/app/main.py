@@ -10,7 +10,18 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    status,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -22,6 +33,7 @@ from app.dialog import DialogManager
 from app.gnani_tts import GnaniTtsQueue, TtsUnavailableError
 from app.guardrail import check_outgoing_text
 from app.llm import LlmGateway
+from app.officer import officer_auth
 from app.schemas import (
     CaseReceipt,
     FieldReport,
@@ -175,11 +187,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def project_source() -> RedirectResponse:
         return RedirectResponse("https://github.com/Aral-549/kisanlog-ho6")
 
-    @app.get("/api/metrics", response_model=MetricsResponse)
+    officer_router, require_officer = officer_auth(cfg.OFFICER_PASSWORD)
+    app.include_router(officer_router)
+    officer_only = [Depends(require_officer)]
+
+    @app.get("/api/metrics", response_model=MetricsResponse, dependencies=officer_only)
     async def metrics() -> MetricsResponse:
         return llm.get_metrics()
 
-    @app.get("/api/reports", response_model=list[FieldReport])
+    @app.get("/api/reports", response_model=list[FieldReport], dependencies=officer_only)
     async def list_reports() -> list[FieldReport]:
         return store.list_reports()
 
@@ -199,7 +215,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return dialog.build_receipt(sess)
 
-    @app.post("/api/reports/reset")
+    @app.post("/api/reports/reset", dependencies=officer_only)
     async def reset_reports() -> dict[str, bool]:
         store.clear_all()
         return {"ok": True}
@@ -363,6 +379,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/logo.svg": ("logo.svg", "image/svg+xml"),
         "/icon-192.png": ("icon-192.png", "image/png"),
         "/icon-512.png": ("icon-512.png", "image/png"),
+        "/officer": ("officer.html", "text/html; charset=utf-8"),
+        "/officer.js": ("officer.js", "application/javascript; charset=utf-8"),
         "/app.js": ("app.js", "application/javascript; charset=utf-8"),
         "/audio-worklet.js": ("audio-worklet.js", "application/javascript; charset=utf-8"),
         "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#FAF7F0" />
+  <title>KisanLog · Officer Portal</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="in-officer">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+          <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+        </svg>
+        <span class="brand-name">KisanLog</span>
+        <span class="role-pill">Officer</span>
+      </a>
+      <div class="topbar-right">
+        <a href="/" class="officer-portal-link">Farmer app</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="column officer-page">
+    <form id="login-form" class="login-card officer-login-card">
+      <div class="login-brand">
+        <img src="/logo.svg" alt="" width="56" height="56" />
+        <span class="login-badge">Extension Officer Triage</span>
+      </div>
+      <div class="login-head">
+        <h2>Officer sign-in</h2>
+        <p class="login-sub">Review incoming farmer crop logs and possible outbreak alerts.</p>
+      </div>
+      <div class="login-fields">
+        <label for="password">
+          <span>Officer password</span>
+          <input id="password" type="password" required autocomplete="current-password" placeholder="Enter officer password" />
+        </label>
+      </div>
+      <button class="btn btn-primary login-submit" type="submit">Sign in to queue</button>
+      <small id="login-error" class="login-error" role="alert"></small>
+    </form>
+
+    <section id="dashboard" hidden>
+      <header class="officer-head">
+        <div>
+          <p class="eyebrow">EXTENSION TRIAGE</p>
+          <h1 class="officer-title">Field reports</h1>
+          <p id="status" class="muted" role="status"></p>
+        </div>
+        <div class="officer-actions">
+          <button id="enable-alerts" type="button" class="btn btn-secondary btn-small">Turn on alerts</button>
+          <button id="logout" type="button" class="btn btn-secondary btn-small">Log out</button>
+        </div>
+      </header>
+
+      <p id="ping" class="ping" role="alert" hidden></p>
+      <div id="stats" class="officer-stats"></div>
+
+      <div class="officer-toolbar">
+        <input id="search" class="officer-search" type="search" placeholder="Search by crop, symptom, village or farmer" aria-label="Search reports" />
+        <button id="filter-flagged" type="button" class="chip filter-chip" aria-pressed="false">Flagged only</button>
+      </div>
+
+      <div id="list" class="officer-list"></div>
+    </section>
+  </main>
+  <script src="/officer.js"></script>
+</body>
+</html>
