@@ -189,6 +189,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     officer_router, require_officer = officer_auth(cfg.OFFICER_PASSWORD)
     app.include_router(officer_router)
+
+    @app.get("/api/officer/demo-hint")
+    async def officer_demo_hint() -> dict[str, str | None]:
+        # Off by default. Set OFFICER_SHOW_PASSWORD=1 for a judged demo; the password stays out of git.
+        pw = cfg.OFFICER_PASSWORD.strip()
+        show = cfg.OFFICER_SHOW_PASSWORD and len(pw) >= 10
+        return {"password": pw if show else None}
     officer_only = [Depends(require_officer)]
 
     @app.get("/api/metrics", response_model=MetricsResponse, dependencies=officer_only)

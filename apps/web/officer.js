@@ -209,6 +209,22 @@
   }
   function clearError() { $("login-error").textContent = ""; $("password").removeAttribute("aria-invalid"); $("password").closest(".ks-field").classList.remove("is-error"); }
   $("password").addEventListener("input", clearError);
+
+  // Judged demo: the server shares the password only when OFFICER_SHOW_PASSWORD=1 is set.
+  fetch("/api/officer/demo-hint")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (!d || typeof d.password !== "string" || !d.password) return;
+      $("login-hint-pw").textContent = d.password;
+      $("login-hint").hidden = false;
+      $("login-hint-use").addEventListener("click", () => {
+        $("password").value = d.password;
+        clearError();
+        $("password").focus({ preventScroll: true });
+      });
+    })
+    .catch(() => { /* no hint: normal sign-in */ });
+
   $("ks-pw-toggle").addEventListener("click", (e) => {
     const on = $("password").type === "password";
     $("password").type = on ? "text" : "password";
