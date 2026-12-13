@@ -47,6 +47,28 @@
   function cap(v) { v = String(v || "").trim(); return v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : v; }
 
   /* ---------- data ---------- */
+  // Own keyword table (not from a source): short group tags so the same symptom in different words lands in one hub.
+  var TAGS = [
+    ["Stem Borer", /borer|tana\s*ched|तना\s*छेद|stem/i],
+    ["Leaf Curl", /curl|mud\s*(gay|rah)|मुड़|सिकुड़|sikud/i],
+    ["Yellowing", /peel|pila|pile|yellow|पील|पीला/i],
+    ["Wilt", /murjh|wilt|sukh|sookh|drooping|मुरझ|सूख/i],
+    ["Pests", /keed|keet|kida|insect|pest|tiddi|locust|swarm|sundi|कीड़|कीट|इल्ली/i],
+    ["Holes", /ched|chhed|hole|छेद/i],
+    ["Spots", /dhabb|spot|धब्ब/i],
+    ["Burn", /jhuls|burn|scorch|झुलस/i],
+    ["Rot", /sad\s*(gay|rah|an)|rot|सड़/i]
+  ];
+  function tagSymptom(t) {
+    t = String(t || ""); if (!t || t === "Unspecified") return "Other";
+    for (var i = 0; i < TAGS.length; i++) if (TAGS[i][1].test(t)) return TAGS[i][0];
+    t = t.trim().split(/\s+/).slice(0, 2).join(" "); return t.length > 12 ? t.slice(0, 11) + "…" : cap(t);
+  }
+  function hubText(key) {
+    var m = /^SYN-BLOCK-([A-Z0-9]+)$/i.exec(String(key)); if (m) return "Block " + m[1].toUpperCase();
+    if (key === "Unrated") return "Not rated"; if (key === "High") return "Flagged";
+    return trunc(key, 12);
+  }
   function normalize(raw) {
     var sev = cap(raw.severity); if (SEV.indexOf(sev) < 0) sev = "Unrated";
     var ts = raw.ts != null ? +raw.ts : (raw.hoursAgo != null ? Date.now() - raw.hoursAgo * HOUR : (Date.parse(raw.createdAt) || Date.now()));
@@ -54,8 +76,8 @@
     return {
       id: String(raw.id || (farmer + "@" + ts)), farmer: farmer,
       district: raw.district || "", block: raw.block || "Unassigned", village: raw.village || raw.block || "",
-      crop: raw.crop || "Unknown crop", symptom: raw.symptom || "Unspecified", severity: sev,
-      acres: +raw.acres || 0, ts: ts, transcript: raw.transcript || "", lang: raw.lang || "hi-Latn",
+      crop: raw.crop || "Unknown crop", symptomText: raw.symptom || "", symptom: tagSymptom(raw.symptom), severity: sev,
+      acres: +raw.acres || 0, areaText: raw.areaText || "", ts: ts, transcript: raw.transcript || "", transcriptFromFields: !!raw.transcriptFromFields, lang: raw.lang || "hi-Latn",
       correction: raw.correction || null, audioUrl: raw.audioUrl || null, flagged: !!raw.flagged, seed: !!raw.seed
     };
   }
@@ -65,13 +87,16 @@
     var d = function (v) { return v == null ? "" : (typeof v === "object" ? String(v.display != null ? v.display : (v.value != null && typeof v.value !== "object" ? v.value : "")) : String(v)); };
     var flagged = !!(rep.escalation && rep.escalation.flagged);
     var area = d(rep.area_affected), m = area.match(/([\d.]+)\s*(acre|ac\b|एकड़)/i);
-    var transcript = rep.transcriptRaw || rep.transcript || "";
+    // FieldReport has no transcript; the only spoken text is each field's raw value. Joined and labelled as such in the inspector.
+    var raws = []; ["symptom", "crop", "area_affected", "since_when", "growth_stage", "sowing_date"].forEach(function (k) { var r = rep[k] && !rep[k].missing && rep[k].raw ? String(rep[k].raw).trim() : ""; if (r && raws.indexOf(r) < 0) raws.push(r); });
+    var real = rep.transcriptRaw || rep.transcript || "";
+    var transcript = real || raws.join(" · ");
     return {
       id: rep.reportId || rep.id || rep.farmerRef, farmer: rep.farmerRef || "SYN-FARMER-000",
       district: d(rep.district), block: d(rep.block) || d(rep.location) || d(rep.village) || "Unassigned",
       village: d(rep.village), crop: d(rep.crop) || "Unknown crop", symptom: d(rep.symptom) || "Unspecified",
-      severity: flagged ? "High" : "Unrated", acres: m ? parseFloat(m[1]) : 0,
-      createdAt: rep.createdAt, transcript: transcript, lang: /[\u0900-\u097F]/.test(transcript) ? "hi" : "hi-Latn",
+      severity: flagged ? "High" : "Unrated", acres: m ? parseFloat(m[1]) : 0, areaText: area,
+      createdAt: rep.createdAt, transcript: transcript, transcriptFromFields: !real && !!transcript, lang: /[\u0900-\u097F]/.test(transcript) ? "hi" : "hi-Latn",
       correction: historyCorrection(rep), audioUrl: null, flagged: flagged
     };
   }
@@ -92,9 +117,8 @@
       S.clusters[k] = (S.clusters[k] || []).concat(members);
       members.forEach(function (l) { S.outbreakIds.add(l.id); });
     });
-    S.logs.forEach(function (l) { if (l.flagged) S.outbreakIds.add(l.id); });
   }
-  var SYMPTOM_LABELS = { yellowing: "Yellowing", wilting: "Wilting", pests: "Pests", holes: "Holes", spots: "Spots", burn: "Burn", rot: "Rot" };
+  var SYMPTOM_LABELS = { yellowing: "Yellowing", wilting: "Wilt", pests: "Pests", holes: "Holes", spots: "Spots", burn: "Burn", rot: "Rot" };
   function symptomLabel(key) { key = String(key || ""); return SYMPTOM_LABELS[key] || (key.indexOf("text:") === 0 ? key.slice(5) : key); }
   function matches(l) {
     var f = S.filter, ok = f === "all" || (f === "outbreak" && S.outbreakIds.has(l.id)) || (f === "high" && l.severity === "High") || (f === "recent" && Date.now() - l.ts <= H48);
@@ -120,7 +144,7 @@
         pos[l.id] = { x: hx + rr * Math.cos(a), y: hy + rr * Math.sin(a) };
       });
       var out = list.some(function (l) { return S.outbreakIds.has(l.id); });
-      hubs.push({ key: k, x: hx, y: hy, ang: ang, logs: list, outbreak: out && S.groupBy !== "severity" ? true : (out && k === "High") });
+      hubs.push({ key: k, x: hx, y: hy, ang: ang, logs: list, outbreak: out });
     });
     return { hubs: hubs, pos: pos, single: n === 1 };
   }
@@ -147,7 +171,7 @@
   /* ---------- graph render ---------- */
   function hubLabelPos(hb) {
     if (S.layout.single) return { x: hb.x, y: hb.y + 34, anchor: "middle" };
-    var c = Math.cos(hb.ang), sn = Math.sin(hb.ang), d = 26;
+    var c = Math.cos(hb.ang), sn = Math.sin(hb.ang), d = 32;
     var anchor = c > 0.35 ? "end" : (c < -0.35 ? "start" : "middle");
     return { x: hb.x - c * d, y: hb.y - sn * d + (sn < -0.35 ? 10 : (sn > 0.35 ? -8 : 4)), anchor: anchor };
   }
@@ -172,14 +196,14 @@
     g._key = hb.key;
     var n = hb.logs.length, r = Math.min(22, 11 + n * 2);
     g.querySelector(".od-hub-c").setAttribute("r", r);
-    g.querySelector(".od-hub-n").textContent = String(n);
+    g.querySelector(".od-hub-n").textContent = String(n); g._n = n;
     var lp = hubLabelPos(hb), dx = lp.x - hb.x, dy = lp.y - hb.y;
     // keep label clear of the hub circle
     var t1 = g.querySelector(".od-hub-label"), t2 = g.querySelector(".od-hub-meta");
     [t1, t2].forEach(function (t) { t.setAttribute("x", dx.toFixed(1)); t.setAttribute("y", (dy - (S.layout.single ? 0 : 0)).toFixed(1)); t.setAttribute("text-anchor", lp.anchor); });
-    t1.textContent = trunc(hb.key, 18);
-    t2.textContent = hb.outbreak ? "Outbreak cluster" : (n + (n === 1 ? " log" : " logs"));
-    g.setAttribute("aria-label", hb.key + ", " + n + " logs" + (hb.outbreak ? ", outbreak cluster" : ""));
+    t1.textContent = hubText(hb.key);
+    t2.textContent = hb.outbreak ? "Outbreak" : (n + (n === 1 ? " log" : " logs"));
+    g.setAttribute("aria-label", hubText(hb.key) + ", " + n + " logs" + (hb.outbreak ? ", outbreak cluster" : ""));
     cls(g, "is-outbreak", hb.outbreak);
     cls(g, "is-selected", S.hub === hb.key);
   }
@@ -187,7 +211,7 @@
     var g = s("g", { class: "od-node sev-" + l.severity, tabindex: 0, role: "button", "aria-label": l.farmer + ", " + l.symptom + ", " + l.crop + ", " + l.block + ", " + l.severity + " severity" });
     var dot = s("g", { class: "od-dot" });
     dot.appendChild(s("circle", { class: "od-dot-c", r: 6 }));
-    g.appendChild(s("circle", { class: "od-hit", r: 14 }));
+    g.appendChild(s("circle", { class: "od-hit", r: 22 }));
     g.appendChild(dot);
     g.addEventListener("click", function () { open(l.id); });
     g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(l.id); } });
@@ -266,6 +290,31 @@
       S.edgeEls.forEach(function (e, id) { if (!live.has(id)) { fadeRemove(e, 180); S.edgeEls.delete(id); } });
     }
     applyHighlight();
+    fitLabels();
+  }
+
+  // Labels sit on the inner side of each hub. If two labels (or a label and the centre) overlap,
+  // first drop the second line, then the smaller hub's label (its count stays in the circle).
+  function fitLabels() {
+    if (!S || !S.svg || !S.layout) return;
+    var w = S.svg.getBoundingClientRect().width || VB.w, k = Math.max(0.4, w / VB.w);
+    S.svg.style.setProperty("--k", k.toFixed(3));        // CSS divides font sizes by --k so text is >= 13 px on screen
+    cls(S.svg, "od-narrow", k < 0.7);                    // narrow: centre "LOGS" word hidden by CSS
+    var gs = []; S.hubEls.forEach(function (g) { g.classList.remove("no-meta", "no-label"); gs.push(g); });
+    var half = k < 0.7 ? 26 : 34, cen = { x: VB.cx - half, y: VB.cy - half, w: half * 2, h: half * 2 };
+    var hit = function (a, b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
+    var box = function (g) { var b = g.querySelector(".od-hub-lab").getBBox(); return { x: g._x + b.x, y: g._y + b.y, w: b.width, h: b.height }; };
+    function clashes() {
+      var bad = new Set(), bx = gs.map(function (g) { return g.classList.contains("no-label") ? null : box(g); });
+      gs.forEach(function (g, i) {
+        if (!bx[i]) return;
+        if (hit(bx[i], cen)) bad.add(i);
+        for (var j = i + 1; j < gs.length; j++) if (bx[j] && hit(bx[i], bx[j])) bad.add((gs[j]._n || 0) <= (g._n || 0) ? j : i);
+      });
+      return bad;
+    }
+    clashes().forEach(function (i) { gs[i].classList.add("no-meta"); });   // pass 1: drop the second line
+    clashes().forEach(function (i) { gs[i].classList.add("no-label"); });  // pass 2: drop the smaller hub's label
   }
 
   function ripple(x, y) {
@@ -296,7 +345,7 @@
     cls(S.graphEmpty, "is-on", visible === 0);
     S.feedCount.textContent = visible + " of " + S.logs.length;
     cls(S.scope, "is-on", S.hub != null);
-    if (S.hub != null) S.scopeText.textContent = labelFor(S.groupBy) + ": " + S.hub;
+    if (S.hub != null) S.scopeText.textContent = labelFor(S.groupBy) + ": " + hubText(S.hub);
   }
   function labelFor(k) { for (var i = 0; i < FACTORS.length; i++) if (FACTORS[i][0] === k) return FACTORS[i][1]; return k; }
   function hot(id, on) { cls(S.nodeEls.get(id), "is-hot", on); cls(S.rowEls.get(id), "is-hot", on); }
@@ -321,10 +370,10 @@
   }
   function defaultHeadline() {
     var n = S.logs.length, keys = Object.keys(S.clusters);
-    if (!n) return "No reports yet. Load demo reports or log one from the chat.";
+    if (!n) return "No reports yet. Farmer voice logs appear here as they arrive.";
     if (!keys.length) return n + (n === 1 ? " report" : " reports") + ", no block cluster yet.";
     var k = keys[0], c = S.clusters[k], farmers = new Set(c.map(function (l) { return l.farmer; })).size;
-    return k + ": " + farmers + " farmers within 48 h" + (keys.length > 1 ? " · " + (keys.length - 1) + " more cluster" + (keys.length > 2 ? "s" : "") : "") + ".";
+    return k.replace(/^SYN-BLOCK-([A-Z0-9]+)/i, function (m, b) { return "Block " + b.toUpperCase(); }) + ": " + farmers + " farmers within 48 h" + (keys.length > 1 ? " · " + (keys.length - 1) + " more cluster" + (keys.length > 2 ? "s" : "") : "") + ".";
   }
   function setHeadline(line) {
     var text = line || defaultHeadline();
@@ -336,14 +385,14 @@
     var farmers = new Set(logs.map(function (l) { return l.farmer; })).size;
     var flagged = logs.filter(function (l) { return l.flagged; }).length;
     var acres = logs.reduce(function (a, l) { return a + (l.acres || 0); }, 0);
-    return key + ": " + farmers + (farmers === 1 ? " farmer" : " farmers") + (acres ? " · " + acres.toFixed(1) + " acre" : "") + (flagged ? " · " + flagged + " flagged" : "");
+    return hubText(key) + ": " + farmers + (farmers === 1 ? " farmer" : " farmers") + (acres ? " · " + acres.toFixed(1) + " acre" : "") + (flagged ? " · " + flagged + " flagged" : "");
   }
   function showTip(l) {
     var g = S.nodeEls.get(l.id); if (!g || !S.svg.getBoundingClientRect) return;
     var box = S.svg.getBoundingClientRect(), wrap = S.tip.parentNode.getBoundingClientRect(), k = box.width / VB.w;
     S.tipTitle.textContent = (l.symptomText || l.symptom) + " · " + l.crop;
     S.tipRows.textContent = "";
-    [["Farmer", l.farmer], ["Block", l.block], ["Area", l.acres ? l.acres + " acre" : "—"], ["Logged", ago(l.ts)], ["Status", l.flagged ? "Flagged" : (S.outbreakIds.has(l.id) ? "In block cluster" : "Not rated")]]
+    [["Farmer", l.farmer], ["Block", hubText(l.block)], ["Area", l.acres ? l.acres + " acre" : "—"], ["Logged", ago(l.ts)], ["Status", l.flagged ? "Flagged" : (S.outbreakIds.has(l.id) ? "In block cluster" : "Not rated")]]
       .forEach(function (r) { S.tipRows.appendChild(h("div", null, [h("dt", { text: r[0] }), h("dd", { text: r[1] })])); });
     var x = box.left - wrap.left + g._x * k, y = box.top - wrap.top + g._y * k;
     var flip = x > wrap.width - 200;
@@ -373,7 +422,7 @@
         ]);
         li = btn; if (newIds.indexOf(l.id) >= 0) li.classList.add("is-new");
       }
-      li.querySelector(".od-row-sub").textContent = l.farmer + " · " + l.block + " · " + ago(l.ts) + (S.outbreakIds.has(l.id) ? " · Cluster" : "");
+      li.querySelector(".od-row-sub").textContent = l.farmer + " · " + hubText(l.block) + " · " + ago(l.ts) + (S.outbreakIds.has(l.id) ? " · Cluster" : "");
       keep.set(l.id, li);
       S.list.appendChild(li);
     });
@@ -386,6 +435,7 @@
     str = String(str);
     if (el._str === str) return;
     var old = el._str || "";
+    if (old && old !== str) { var kc = el.closest && el.closest(".od-kpi"); if (kc) { kc.classList.add("is-bump"); setTimeout(function () { kc.classList.remove("is-bump"); }, 240); } }
     if (old.length !== str.length) {
       el.textContent = "";
       for (var i = 0; i < str.length; i++) {
@@ -433,32 +483,33 @@
     roll(S.ringPct, pct);
   }
 
-  /* ---------- outbreak badge ---------- */
-  function renderBadge(snapKey) {
-    var keys = Object.keys(S.clusters);
-    if (!keys.length) { cls(S.badge, "is-on", false); return; }
-    var k = snapKey && S.clusters[snapKey] ? snapKey : keys.sort(function (a, b) { return Math.max.apply(null, S.clusters[b].map(function (l) { return l.ts; })) - Math.max.apply(null, S.clusters[a].map(function (l) { return l.ts; })); })[0];
-    S.badgeText.textContent = "Block outbreak cluster";
-    S.badgeMeta.textContent = k + " · " + S.clusters[k].length + " logs / 48h" + (keys.length > 1 ? " · +" + (keys.length - 1) + " more" : "");
-    cls(S.badge, "is-on", true);
-    if (snapKey) { S.badge.classList.remove("is-snap"); void S.badge.offsetWidth; S.badge.classList.add("is-snap"); }
+  /* ---------- summary line: the one cluster surface next to the KPI (both read S.clusters) ---------- */
+  function renderSummary(snap) {
+    var keys = Object.keys(S.clusters), seen = new Set(), acres = 0, blocks = new Set();
+    keys.forEach(function (k) { S.clusters[k].forEach(function (l) { if (!seen.has(l.id)) { seen.add(l.id); acres += l.acres || 0; } blocks.add(hubText(l.block).replace(/^Block /, "")); }); });
+    var text = !S.logs.length ? "No reports yet"
+      : !keys.length ? S.logs.length + (S.logs.length === 1 ? " report" : " reports") + " · no block outbreaks"
+      : keys.length + (keys.length === 1 ? " block outbreak" : " block outbreaks") + " · " + acres.toFixed(1) + " acres · Block " + Array.from(blocks).sort().join(", ");
+    S.summary.textContent = text; cls(S.summary, "is-alert", keys.length > 0);
+    if (snap) { S.summary.classList.remove("is-snap"); void S.summary.offsetWidth; S.summary.classList.add("is-snap"); }
   }
 
   /* ---------- apply a new log set ---------- */
   function apply(nextLogs, newIds, mode) {
-    var before = new Set(Object.keys(S.clusters || {}));
+    var before = new Set(Object.keys(S.clusters || {})), hadLogs = S.logs.length > 0;
     S.logs = nextLogs;
     computeClusters();
     renderGraph(mode || "update", newIds);
     renderFeed(newIds);
     renderKpis(); renderInsights(); setHeadline(null);
+    var newInCluster = (newIds || []).filter(function (id) { return S.outbreakIds.has(id); });
     var fresh = Object.keys(S.clusters).filter(function (k) { return !before.has(k); });
-    if (fresh.length && mode !== "init") {
-      var k = fresh[0], member = S.clusters[k][S.clusters[k].length - 1];
-      var hb = null; S.layout.hubs.forEach(function (x) { if (x.key === keyOf(member)) hb = x; });
-      setTimeout(function () { if (hb) ripple(hb.x, hb.y); renderBadge(k); }, 380);
-      S.root.dispatchEvent(new CustomEvent("officer:outbreak", { detail: { cluster: k, logs: S.clusters[k].length } }));
-    } else renderBadge(null);
+    if ((fresh.length || newInCluster.length) && hadLogs && mode !== "init" && mode !== "regroup") {
+      var tgt = newInCluster.length ? cur(newInCluster[newInCluster.length - 1]) : S.clusters[fresh[0]][S.clusters[fresh[0]].length - 1];
+      var hb = null; S.layout.hubs.forEach(function (x) { if (tgt && x.key === keyOf(tgt)) hb = x; });
+      setTimeout(function () { if (hb) ripple(hb.x, hb.y); renderSummary(true); }, 380);
+      S.root.dispatchEvent(new CustomEvent("officer:outbreak", { detail: { logs: newInCluster.length || 1 } }));
+    } else renderSummary(false);
   }
 
   /* ---------- public API ---------- */
@@ -475,7 +526,7 @@
     var incoming = (list || []).map(function (x) { return normalize(x.farmerRef && !x.farmer ? fromReport(x) : x); });
     var groupOf = {};
     (S.serverClusters || []).forEach(function (c) { (c.reportIds || []).forEach(function (id) { groupOf[id] = symptomLabel(c.symptomKey); }); });
-    incoming.forEach(function (l) { if (groupOf[l.id]) { l.symptomText = l.symptom; l.symptom = groupOf[l.id]; } });
+    incoming.forEach(function (l) { if (groupOf[l.id]) { l.symptomText = l.symptomText || l.symptom; l.symptom = groupOf[l.id]; } });
     var next = incoming;
     var newIds = incoming.filter(function (l) { return !S.nodeEls.has(l.id); }).map(function (l) { return l.id; });
     apply(next, newIds);
@@ -486,6 +537,8 @@
     S.segBtns.forEach(function (b) { b.setAttribute("aria-pressed", String(b._key === key)); });
     moveIndicator();
     renderGraph("regroup");
+    var ab = S.segBtns.filter(function (b) { return b._key === key; })[0];
+    if (ab && ab.scrollIntoView) ab.scrollIntoView({ inline: "center", block: "nearest", behavior: reduced() ? "auto" : "smooth" });
   }
   function setFilter(key) {
     if (!S) return;
@@ -507,18 +560,33 @@
     S.openId = id; stopAudio();
     var body = S.inspBody; body.textContent = "";
     S.inspId.textContent = l.farmer;
-    S.inspPlace.textContent = [l.village && l.village !== l.block ? l.village : null, l.block, l.district].filter(Boolean).join(" · ") + " · " + ago(l.ts);
+    S.inspPlace.textContent = [l.village && l.village !== l.block ? l.village : null, hubText(l.block), l.district].filter(Boolean).join(" · ") + " · " + ago(l.ts);
     var fact = function (k, v, c) { return h("div", { class: "od-fact" }, [h("dt", { text: k }), h("dd", { class: c || null, text: v })]); };
-    body.appendChild(h("dl", { class: "od-facts" }, [
-      fact("Crop", l.crop), fact("Symptom", l.symptomText || l.symptom),
-      fact("Severity", l.severity === "Unrated" ? "Not rated" : "Flagged", "sev-c-" + l.severity), fact("Area", l.acres ? l.acres + " acre" : "—")
+    // 1. The farmer's words, only when there are some. The label says where they come from.
+    if (l.transcript) body.appendChild(h("section", null, [
+      h("p", { class: "od-sec-t", text: l.transcriptFromFields ? "Farmer's words, from the report fields" : "In the farmer's words" }),
+      h("blockquote", { class: "od-quote", lang: /[\u0900-\u097F]/.test(l.transcript) ? "hi" : "hi-Latn", text: l.transcript })
     ]));
-    if (S.outbreakIds.has(l.id)) body.appendChild(h("div", { class: "od-badge is-on" }, [h("span", { class: "od-badge-mark" }), "Part of block outbreak cluster"]));
-    body.appendChild(h("section", null, [h("p", { class: "od-sec-t", text: "Farmer said" }), h("blockquote", { class: "od-quote", lang: l.lang === "hi" ? "hi" : "hi-Latn", text: l.transcript || "(transcript is not stored with the report)" })]));
+    // 2. Voice correction
     var diff = l.correction
       ? h("div", { class: "od-diff" }, [h("span", { class: "od-diff-field", text: l.correction.field + ":" }), h("span", { class: "od-diff-from", text: l.correction.from }), h("span", { class: "od-diff-arrow", text: "→", "aria-hidden": "true" }), h("span", { class: "od-diff-to", text: l.correction.to })])
       : h("p", { class: "od-diff-none", text: "No corrections in this log." });
     body.appendChild(h("section", null, [h("p", { class: "od-sec-t", text: "Voice correction" }), diff]));
+    // 3. Playback only if a log ever carries real audio. No audio is stored today, so nothing is drawn.
+    if (l.audioUrl) {
+      var wave = h("div", { class: "od-wave" });
+      var play = h("button", { type: "button", class: "od-play", "aria-label": "Play voice log" }, [svgIcon("M4 2.5v11l9-5.5z")]);
+      play.addEventListener("click", function () { togglePlay(l, wave, play, 10); });
+      wave.appendChild(play);
+      body.appendChild(wave);
+    }
+    // 4. Facts: only the ones the report actually has
+    var facts = [["Crop", l.crop === "Unknown crop" ? "" : l.crop], ["Symptom", l.symptomText || l.symptom], ["Severity", l.severity === "Unrated" ? "Not rated" : "Flagged"], ["Area", l.areaText || (l.acres ? l.acres + " acre" : "")]]
+      .filter(function (f) { return f[1] && f[1] !== "Other"; });
+    if (facts.length) body.appendChild(h("dl", { class: "od-facts" }, facts.map(function (f) { return fact(f[0], f[1], f[0] === "Severity" ? "sev-c-" + l.severity : null); })));
+    // 5. Cluster badge
+    if (S.outbreakIds.has(l.id)) body.appendChild(h("div", { class: "od-badge is-on" }, [h("span", { class: "od-badge-mark" }), "Part of block outbreak cluster"]));
+    // 6. No-advice note
     body.appendChild(h("p", { class: "od-note", text: "Observation and cluster triage only. KisanLog does not give pesticide, chemical or treatment advice. Synthetic farmer data." }));
     S.lastFocus = document.activeElement;
     S.insp.classList.add("is-open"); S.scrim.classList.add("is-open"); S.insp.setAttribute("aria-hidden", "false");
@@ -556,13 +624,9 @@
       nodeEls: new Map(), hubEls: new Map(), edgeEls: new Map(), spokeEls: new Map(), rowEls: new Map(), simIdx: 0 };
 
     // header
-    S.badgeText = h("span", { text: "Block outbreak cluster" }); S.badgeMeta = h("span", { class: "od-badge-meta" });
-    S.badge = h("div", { class: "od-badge", role: "status", "aria-live": "polite" }, [h("span", { class: "od-badge-mark" }), S.badgeText, S.badgeMeta]);
-    var simBtn = null;
+    S.summary = h("p", { class: "od-summary", role: "status", "aria-live": "polite" });
     root.appendChild(h("header", { class: "od-head" }, [
-      h("div", null, [h("p", { class: "od-eyebrow", text: "Officer desk · synthetic blocks A-C" }), h("h2", { class: "od-title", text: "Outbreak constellation" }),
-        h("p", { class: "od-sub", text: "Every dot is one farmer's voice log. Group them by any factor to see where problems repeat." })]),
-      h("div", { class: "od-head-actions" }, [S.badge, simBtn])
+      h("div", null, [h("p", { class: "od-eyebrow", text: "Officer desk · synthetic farmers" }), h("h2", { class: "od-title", text: "Outbreak constellation" }), S.summary])
     ]));
 
     // KPIs
@@ -585,16 +649,15 @@
     S.gEdges = s("g"); S.gHubs = s("g"); S.gNodes = s("g"); S.gFx = s("g", { "pointer-events": "none" });
     S.center = s("g", { class: "od-center", transform: "translate(" + VB.cx + " " + VB.cy + ")" });
     S.center.appendChild(s("circle", { r: 28 }));
-    S.centerN = s("text", { class: "od-center-n", "text-anchor": "middle", y: 2 });
+    S.centerN = s("text", { class: "od-center-n", "text-anchor": "middle", y: -2 });
     S.center.appendChild(S.centerN);
-    S.center.appendChild(s("text", { class: "od-center-l", "text-anchor": "middle", y: 15, text: "LOGS" }));
+    S.center.appendChild(s("text", { class: "od-center-l", "text-anchor": "middle", y: 17, text: "LOGS" }));
     [S.gEdges, S.center, S.gHubs, S.gNodes, S.gFx].forEach(function (g) { svg.appendChild(g); });
     S.svg = svg;
     S.graphEmpty = h("div", { class: "od-graph-empty" }, [h("span", { text: "No logs match this view" })]);
     var legend = h("div", { class: "od-legend" }, [
       legendItem("sev-b-High", "Flagged", function (l) { return l.flagged; }, "Flagged reports"),
-      legendItem("sev-b-Unrated", "Not rated", function (l) { return !l.flagged; }, "Reports not flagged"),
-      legendItem("ring", "Outbreak cluster = 2+ farmers, same block & symptom, 48h", function (l) { return S.outbreakIds.has(l.id); }, "Reports in a block cluster")
+      legendItem("sev-b-Unrated", "Not rated", function (l) { return !l.flagged; }, "Reports not flagged")
     ]);
 
     // insights
@@ -655,9 +718,9 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S && S.openId) close(); });
 
     apply([], [], "init");
-    requestAnimationFrame(moveIndicator);
-    if (window.ResizeObserver) new ResizeObserver(function () { moveIndicator(); }).observe(root);
-    window.addEventListener("resize", moveIndicator);
+    requestAnimationFrame(function () { moveIndicator(); fitLabels(); });
+    if (window.ResizeObserver) new ResizeObserver(function () { moveIndicator(); fitLabels(); }).observe(root);
+    window.addEventListener("resize", function () { moveIndicator(); fitLabels(); });
     root.dispatchEvent(new CustomEvent("officer:ready"));
     return api;
   }

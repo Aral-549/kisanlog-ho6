@@ -324,6 +324,7 @@
 
   function applyView() {
     const view = currentView();
+    if (view === "officer") { location.replace("/officer"); return; }
     if (view !== "call" && callActive) endCall({ navigate: false });
     elHero.hidden = view !== "home";
     elViewFarmer.hidden = view !== "chat";
@@ -2917,6 +2918,7 @@
       showLoginError(elPassword, officerLoginMessage(resp.status));
       return;
     }
+    try { localStorage.setItem("kisanlog-officer", String(Date.now() + 8 * 60 * 60 * 1000)); } catch { /* storage blocked */ }
     setSubmitState("success");
     setTimeout(() => { location.href = "/officer"; }, prefersReducedMotion() ? 0 : 300);
   }

@@ -7,10 +7,13 @@
   <title>KisanLog · Officer Portal</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/claude-motion.css" />
+  <link rel="stylesheet" href="/officer-dashboard.css" />
+  <link rel="stylesheet" href="/minimal.css" />
 </head>
 <body class="in-officer">
   <header class="topbar">
-    <div class="topbar-inner">
+    <div class="topbar-inner op-topbar">
       <a class="brand" href="/">
         <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
@@ -20,56 +23,91 @@
         <span class="role-pill">Officer</span>
       </a>
       <div class="topbar-right">
-        <a href="/" class="officer-portal-link">Farmer app</a>
+        <button id="theme-toggle" type="button" class="op-icon-btn" aria-pressed="false" aria-label="Switch to dark mode">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" /></svg>
+        </button>
+        <a href="/" class="officer-portal-link op-link-44">Farmer app</a>
       </div>
     </div>
   </header>
 
-  <main class="column officer-page">
-    <form id="login-form" class="login-card officer-login-card">
-      <div class="login-brand">
-        <img src="/logo.svg" alt="" width="56" height="56" />
-        <span class="login-badge">Extension Officer Triage</span>
-      </div>
-      <div class="login-head">
-        <h2>Officer sign-in</h2>
-        <p class="login-sub">Review incoming farmer crop logs and possible outbreak alerts.</p>
-      </div>
-      <div class="login-fields">
-        <label for="password">
-          <span>Officer password</span>
-          <input id="password" type="password" required autocomplete="current-password" placeholder="Enter officer password" />
-        </label>
-      </div>
-      <button class="btn btn-primary login-submit" type="submit">Sign in to queue</button>
-      <small id="login-error" class="login-error" role="alert"></small>
-    </form>
+  <!-- Sign-in sheet: same ks-* look as the farmer sheet. Always open until signed in. -->
+  <div id="login-wrap" class="ks-login op-login" role="dialog" aria-modal="true" aria-labelledby="ks-title">
+    <div class="ks-backdrop"></div>
+    <form id="login-form" class="ks-sheet" data-role="officer" novalidate autocomplete="off">
+      <svg class="ks-mark" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" /></svg>
+      <h2 id="ks-title" class="ks-title">KisanLog</h2>
+      <p class="op-sub">Extension Officer Triage</p>
 
+      <nav class="ks-seg" aria-label="Sign in as">
+        <span class="ks-seg-ind" aria-hidden="true"></span>
+        <a class="ks-seg-btn" href="/">Farmer</a>
+        <span class="ks-seg-btn" aria-current="page">Officer</span>
+      </nav>
+
+      <label class="ks-field" for="password">
+        <span class="ks-label">Officer password</span>
+        <span class="ks-pw">
+          <input id="password" class="ks-input" type="password" autocomplete="current-password" enterkeyhint="go" />
+          <button id="ks-pw-toggle" type="button" class="ks-pw-toggle" aria-pressed="false" aria-label="Show password">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
+          </button>
+        </span>
+      </label>
+      <small id="login-error" class="ks-error" role="alert"></small>
+
+      <button id="ks-submit" type="submit" class="ks-primary" data-state="idle">
+        <span class="ks-state ks-s-label">Sign in</span>
+        <span class="ks-state ks-s-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <svg class="ks-state ks-s-check" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" /></svg>
+      </button>
+    </form>
+  </div>
+
+  <main class="op-page">
     <section id="dashboard" hidden>
-      <header class="officer-head">
-        <div>
-          <p class="eyebrow">EXTENSION TRIAGE</p>
-          <h1 class="officer-title">Field reports</h1>
-          <p id="status" class="muted" role="status"></p>
+      <div class="op-bar">
+        <div id="tabs" class="ks-seg op-tabs" role="tablist" aria-label="Officer views" data-tab="map">
+          <span class="ks-seg-ind" aria-hidden="true"></span>
+          <button id="tab-map" type="button" role="tab" class="ks-seg-btn" aria-selected="true" aria-controls="panel-map">Constellation</button>
+          <button id="tab-queue" type="button" role="tab" class="ks-seg-btn" aria-selected="false" aria-controls="panel-queue">Queue</button>
         </div>
-        <div class="officer-actions">
-          <a href="/#officer" class="btn btn-primary btn-small">Outbreak dashboard</a>
-          <button id="enable-alerts" type="button" class="btn btn-secondary btn-small">Turn on alerts</button>
-          <button id="logout" type="button" class="btn btn-secondary btn-small">Log out</button>
+        <div class="op-actions">
+          <button id="enable-alerts" type="button" class="op-btn" aria-pressed="false">Turn on alerts</button>
+          <button id="logout" type="button" class="op-btn">Log out</button>
         </div>
-      </header>
+      </div>
+
+      <div id="demo-bar" class="op-demo" hidden>
+        <button id="load-demo-btn" type="button" class="op-btn">Load demo reports</button>
+        <button id="reset-demo-btn" type="button" class="op-btn">Reset demo</button>
+        <button id="simulate-btn" type="button" class="op-btn op-btn-primary">Simulate live farmer log</button>
+      </div>
 
       <p id="ping" class="ping" role="alert" hidden></p>
-      <div id="stats" class="officer-stats"></div>
 
-      <div class="officer-toolbar">
-        <input id="search" class="officer-search" type="search" placeholder="Search by crop, symptom, village or farmer" aria-label="Search reports" />
-        <button id="filter-flagged" type="button" class="chip filter-chip" aria-pressed="false">Flagged only</button>
+      <div id="panel-map" role="tabpanel" aria-labelledby="tab-map">
+        <div id="od-mount" data-officer-dashboard></div>
       </div>
 
-      <div id="list" class="officer-list"></div>
+      <div id="panel-queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
+        <div class="op-queue-head">
+          <h1 class="op-queue-title">Field reports</h1>
+          <p id="queue-count" class="op-muted"></p>
+          <p id="status" class="op-muted" role="status"></p>
+        </div>
+        <div class="op-toolbar">
+          <input id="search" class="op-search" type="search" placeholder="Search crop, symptom, block or farmer" aria-label="Search reports" />
+          <button id="filter-flagged" type="button" class="op-chip" aria-pressed="false">Flagged only</button>
+        </div>
+        <div id="list" class="op-list"></div>
+      </div>
     </section>
   </main>
-  <script src="/officer.js"></script>
+
+  <p id="toast" class="ks-toast" role="status" hidden></p>
+
+  <script src="/officer-dashboard.js" defer></script>
+  <script src="/officer.js" defer></script>
 </body>
 </html>
