@@ -120,6 +120,13 @@ resolved — it's just hidden until the next rewrite.
 - **Status:** fixed (144/144 tests; live 3-turn session fills crop, symptom, area, duration with the symptom kept)
 - **Known, not fixed:** echoes with no punctuation at all, the readback text, and Latin transliteration of the Hindi prompts are not stripped; once any symptom is on record, a model outbreak vote with an invented quote still counts (recall-first choice).
 
+## 2026-12-13 — Third-party brand mark in the motion layer
+- **Symptom:** The greeting and Live call orb showed an orange 12-ray starburst that looks like Claude's logo. KisanLog does not promote Claude.
+- **Root cause:** `claude-motion.js` injects its starburst SVG into every `[data-cm-spark]` node, coloured `#D97757`.
+- **Stage/module:** `apps/web/index.html`, `apps/web/claude-motion.css`, `apps/web/styles.css`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case34_no_third_party_brand_mark`
+- **Status:** fixed (KisanLog leaf mark in green; rings, live dot and dark send button green)
+
 ## 2026-12-13 — Motion layer review (PR #5)
 - **Symptom:** In dark theme, filled report fields were white with cream text (1.1:1). If `claude-motion.js` failed to load, typed text could not be sent. The greeting did not return after New report. An older turn finishing wiped a newer recording's live strip. "Processing…" never showed in the strip. A call retry left a stray "…" caption.
 - **Root cause:** `fieldFlash`/`rpFlash` ended on hard-coded `#FFFFFF` with fill-mode both; send button visibility depended on the JS layer; `startNewReport` re-filled the chat before the greeting observer ran; `draftFarmerBubble` is always null under the motion layer, so the ownership and processing branches never ran.

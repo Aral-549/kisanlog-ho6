@@ -19,8 +19,8 @@
   --cm-accent-soft: var(--accent-forest-soft, #E8F2EC);
   --cm-rec: var(--voice-active, #C85A17);
   --cm-rec-soft: rgba(200, 90, 23, 0.10);
-  --cm-spark: #D97757;
-  --cm-ring: rgba(217, 119, 87, 0.45);
+  --cm-spark: var(--accent-forest, #14452F);   /* KisanLog leaf mark, green */
+  --cm-ring: rgba(20, 69, 47, 0.35);
   --cm-voice-bg: #181D1A;
   --cm-voice-ink: #FAF7F0;
   --cm-send-bg: var(--accent-forest, #14452F);
@@ -72,10 +72,11 @@
   --cm-accent-soft: rgba(127, 184, 154, 0.14);
   --cm-rec: #E07B4F;
   --cm-rec-soft: rgba(224, 123, 79, 0.14);
-  --cm-ring: rgba(217, 119, 87, 0.5);
+  --cm-spark: #7FB89A;
+  --cm-ring: rgba(127, 184, 154, 0.5);
   --cm-voice-bg: #F0EEE6;
   --cm-voice-ink: #141413;
-  --cm-send-bg: #D97757;
+  --cm-send-bg: #7FB89A;
   --cm-send-ink: #141413;
   --cm-farmer-bubble: #2A2925;
   --cm-transcript-bg: #1F1E1C;
@@ -424,6 +425,7 @@
 
 /* ---------- 7. Starburst spark + call orb states ---------- */
 .cm-spark { display: block; width: 100%; height: 100%; color: var(--cm-spark); transform-origin: 50% 50%; }
+.kl-mark svg { display: block; width: 100%; height: 100%; }
 .cm-spark-svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 50%; }
 
 .orb.cm-orb, #call-orb.orb { width: 160px; height: 160px; }

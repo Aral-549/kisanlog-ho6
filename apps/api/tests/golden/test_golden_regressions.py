@@ -1598,3 +1598,13 @@ def test_golden_case33_motion_layer_review_guards() -> None:
     clear_fn = re.search(r"function clearDraftFarmerBubble\(\)\s*\{(.*?)\n  \}", app_js, flags=re.S)
     assert clear_fn is not None and "!isRecording" in clear_fn.group(1)
     assert "ClaudeMotion.greeting.show()" in app_js
+
+def test_golden_case34_no_third_party_brand_mark() -> None:
+    """2026-12-13: the motion layer drew Claude's orange starburst; KisanLog shows its own leaf mark."""
+    web_dir = REPO_ROOT / "apps" / "web"
+    index_html = (web_dir / "index.html").read_text(encoding="utf-8")
+    motion_css = (web_dir / "claude-motion.css").read_text(encoding="utf-8")
+    assert "data-cm-spark" not in index_html  # would inject the starburst SVG
+    assert "kl-mark" in index_html
+    assert "#D97757" not in motion_css.upper()
+    assert "217, 119, 87" not in motion_css

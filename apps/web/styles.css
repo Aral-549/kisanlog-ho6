@@ -1400,7 +1400,7 @@ body.in-call .topbar {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--voice-active);
+  background: var(--accent-forest);
 }
 
 .call-top-right {
