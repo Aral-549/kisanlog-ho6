@@ -1864,3 +1864,12 @@ body.in-call .topbar {
     animation: none;
   }
 }
+
+/* Landing sections */
+.landing-section { max-width: 1040px; margin: 56px auto; padding: 0 var(--pad); }
+.steps-grid, .features-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); padding: 0; list-style: none; }
+.steps-grid li, .features-grid article, .demo-intro, .demo-report { background: var(--bg-surface); border: 1px solid var(--line-hairline); border-radius: 16px; padding: 20px; min-width: 0; }
+.demo-section { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.example-fields div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-hairline); }
+.example-fields .corrected { background: var(--correct-bg); color: var(--correct-ink); }

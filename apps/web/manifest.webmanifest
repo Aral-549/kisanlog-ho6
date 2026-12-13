@@ -1,9 +1,25 @@
 {
-  "name": "KisanLog · Voice Crop-Health Log",
+  "name": "KisanLog · Voice crop record",
   "short_name": "KisanLog",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAF7F0",
   "theme_color": "#FAF7F0",
-  "icons": []
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "description": "Speak, review and confirm crop observations.",
+  "id": "/",
+  "scope": "/"
 }

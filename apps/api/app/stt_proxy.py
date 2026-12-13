@@ -28,6 +28,28 @@ TOPIC_TEXT = (
     "sowing date, growth stage, symptoms, affected area and duration."
 )
 
+SUPPORTED_LOCALES = frozenset(
+    "bn-IN en-IN gu-IN hi-IN kn-IN ml-IN mr-IN pa-IN ta-IN te-IN".split()
+)
+
+
+def language_options(lang: str) -> tuple[str, list[str]]:
+    """UI selection -> single locale and optional candidates (official Python SDK contract)."""
+    codes = list(dict.fromkeys(part.strip() for part in lang.split(",")))
+    if codes == ["indic-auto"]:
+        return "indic-auto", []
+    if not 1 <= len(codes) <= 4 or any(code not in SUPPORTED_LOCALES for code in codes):
+        raise ValueError("Choose one to four supported speech languages, or indic-auto")
+    return (codes[0], []) if len(codes) == 1 else ("indic-auto", codes)
+
+
+def reply_language(detected: str | None, selection: str) -> str:
+    """Never pass auto or a locale list to dialogue/TTS."""
+    if detected in SUPPORTED_LOCALES:
+        return detected
+    first = selection.split(",")[0].strip()
+    return first if first in SUPPORTED_LOCALES else "hi-IN"
+
 
 def wrap_pcm16_as_wav(pcm: bytes, sample_rate: int = 16000) -> bytes:
     """Wrap raw 16-bit mono PCM bytes with a standard 44-byte RIFF/WAVE header."""
@@ -54,14 +76,15 @@ def wrap_pcm16_as_wav(pcm: bytes, sample_rate: int = 16000) -> bytes:
 def build_gnani_stream_headers(settings: Settings, lang: str) -> dict[str, str]:
     """Construct ASCII-safe Gnani Realtime STT handshake headers."""
     keyterms_json = json.dumps(get_agri_keyterms(), ensure_ascii=True)
+    locale, candidates = language_options(lang or settings.STT_LANGUAGE_CODE)
     return {
         "x-api-key-id": settings.GNANI_API_KEY,
-        "model": "prisma-v3.0",
-        "language_code": lang or settings.STT_LANGUAGE_CODE,
+        "x-model": "prisma-v3.0",
+        "lang_code": locale,
+        **({"x-language-candidates": ",".join(candidates)} if candidates else {}),
         "x-sample-rate": "16000",
-        "format": settings.STT_FORMAT or "transcribe",
-        "keyterms": keyterms_json,
-        "topic": TOPIC_TEXT,
+        "x-format": settings.STT_FORMAT or "transcribe",
+        "x-keywords": keyterms_json,
         "x-min-silence-ms": "800",
         "x-idle-timeout-sec": "300",
     }
@@ -76,6 +99,7 @@ async def transcribe_clip_rest(
     client: httpx.AsyncClient | None = None,
 ) -> tuple[str, str | None]:
     """REST STT fallback (POST /stt/v3) accepting WAV or raw 16 kHz PCM."""
+    locale, candidates = language_options(lang or settings.STT_LANGUAGE_CODE)
     if settings.DEMO_MODE:
         return "Mera dhan hai, poore khet mein patte peele pad gaye hain.", lang
 
@@ -90,7 +114,8 @@ async def transcribe_clip_rest(
     keyterms_json = json.dumps(get_agri_keyterms(), ensure_ascii=True)
     form_data = {
         "model": "prisma-v3.0",
-        "language_code": lang or settings.STT_LANGUAGE_CODE,
+        "language_code": locale,
+        **({"multi_lang_codes": ",".join(candidates)} if candidates else {}),
         "format": settings.STT_FORMAT or "transcribe",
         "keyterms": keyterms_json,
         "topic": TOPIC_TEXT,
@@ -118,6 +143,8 @@ async def transcribe_clip_rest(
         raise RuntimeError(f"Gnani REST STT HTTP {resp.status_code}")
 
     payload = resp.json()
+    if payload.get("success") is False or payload.get("error"):
+        raise RuntimeError("Gnani REST STT rejected the request")
     transcript = str(payload.get("transcript") or "").strip()
     detected = payload.get("detected_language_code")
     return transcript, str(detected) if detected else None
@@ -133,9 +160,24 @@ async def handle_stt_websocket(
 ) -> None:
     """Bridge browser PCM frames to Gnani Realtime STT with commit on release & REST fallback."""
     await browser.accept()
-    sess = dialog.get_or_create(session_id, lang=lang)
+    try:
+        language_options(lang or settings.STT_LANGUAGE_CODE)
+    except ValueError as exc:
+        await browser.send_json({"type": "error", "message": str(exc)})
+        await browser.close(code=1008)
+        return
+    if session_id and session_id not in dialog.sessions:
+        await browser.send_json({"type": "error", "message": "Session expired; start a new report"})
+        await browser.close(code=1008)
+        return
+    sess = dialog.get_or_create(session_id, lang=reply_language(None, lang))
 
-    if settings.DEMO_MODE or not settings.GNANI_API_KEY:
+    if not settings.DEMO_MODE and not settings.GNANI_API_KEY:
+        await browser.send_json({"type": "error", "message": "Speech service not configured"})
+        await browser.close(code=1011)
+        return
+
+    if settings.DEMO_MODE:
         await browser.send_json({"type": "fallback", "mode": "rest", "reason": "demo_or_no_key"})
         await browser.send_json({"type": "state", "session": dialog.initial_view(sess).model_dump()})
         try:
@@ -217,8 +259,10 @@ async def handle_stt_websocket(
                         await browser.send_json({"type": "partial", "text": text, "segmentId": seg_id})
                     last_transcript_event.set()
                 elif mtype == "error":
+                    gnani_dead = True
+                    last_transcript_event.set()
                     await browser.send_json(
-                        {"type": "error", "message": str(data.get("message") or "Gnani stream error")}
+                        {"type": "fallback", "mode": "rest", "reason": "stream_error"}
                     )
         except Exception:
             pass
@@ -297,7 +341,7 @@ async def handle_stt_websocket(
                     turn_pcm.clear()
                     turn_segments.clear()
 
-                    speech_lang = detected_lang or lang.split(",")[0].strip() or "hi-IN"
+                    speech_lang = reply_language(detected_lang, lang)
                     await browser.send_json(
                         {
                             "type": "turn_final",
@@ -308,6 +352,7 @@ async def handle_stt_websocket(
                     )
                     view = await dialog.process_turn(
                         session_id=sess.session_id,
+                        request_id=str(ctrl.get("requestId") or "")[:100] or None,
                         transcript_raw=joined_text,
                         stt_path=stt_path,  # type: ignore[arg-type]
                         lang=speech_lang,
@@ -321,5 +366,7 @@ async def handle_stt_websocket(
         pass
     finally:
         reader_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await reader_task
         with contextlib.suppress(Exception):
             await gnani_ws.close()

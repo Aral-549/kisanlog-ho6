@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -43,7 +43,9 @@ class Settings(BaseModel):
 
     AWS_REGION: str = "us-east-1"
     AWS_BEDROCK_MODEL_ID: str = "us.amazon.nova-lite-v1:0"
-    AWS_BEDROCK_ENABLED: bool = True
+    AWS_BEDROCK_ENABLED: bool = False
+    # get_settings enables competition mode by default for the running application.
+    COMPETITION_MODE: bool = False
 
     SQLITE_PATH: Path = Field(default_factory=lambda: REPO_ROOT / "work" / "reports.db")
     FIXTURES_DIR: Path = Field(default_factory=lambda: REPO_ROOT / "fixtures")
@@ -53,6 +55,15 @@ class Settings(BaseModel):
     )
     DEMO_MODE: bool = False
     ENVIRONMENT: str = "development"
+
+    @model_validator(mode="after")
+    def competition_providers(self) -> Settings:
+        if self.COMPETITION_MODE:
+            self.AWS_BEDROCK_ENABLED = False
+            self.PRUNE_API_KEY = ""
+            self.PRUNE_MODEL = ""
+            self.LLM_DIRECT_FALLBACK = True
+        return self
 
 
 @lru_cache(maxsize=1)
@@ -100,7 +111,8 @@ def get_settings() -> Settings:
         AWS_BEDROCK_MODEL_ID=os.environ.get(
             "AWS_BEDROCK_MODEL_ID", "us.amazon.nova-lite-v1:0"
         ).strip(),
-        AWS_BEDROCK_ENABLED=_parse_bool(os.environ.get("AWS_BEDROCK_ENABLED"), True),
+        AWS_BEDROCK_ENABLED=_parse_bool(os.environ.get("AWS_BEDROCK_ENABLED"), False),
+        COMPETITION_MODE=_parse_bool(os.environ.get("COMPETITION_MODE"), True),
         SQLITE_PATH=sqlite_path,
         FIXTURES_DIR=fixtures_dir,
         WEB_DIR=web_dir,
