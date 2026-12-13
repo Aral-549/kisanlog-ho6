@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KisanLog Officer</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="column officer-page">
+    <form id="login-form" class="login-card">
+      <img src="/logo.svg" alt="" width="64" height="64">
+      <h2>Officer sign-in</h2>
+      <label>Password<input id="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn btn-primary" type="submit">Sign in</button>
+      <small id="login-error" role="alert"></small>
+    </form>
+    <section id="dashboard" hidden>
+      <header class="officer-head">
+        <h1 class="officer-title">Field reports</h1>
+        <div>
+          <button id="enable-alerts" type="button" class="btn btn-secondary btn-small">Turn on alerts</button>
+          <button id="logout" type="button" class="btn btn-secondary btn-small">Log out</button>
+        </div>
+      </header>
+      <p id="ping" class="ping" role="alert" hidden></p>
+      <p id="status" class="muted" role="status"></p>
+      <div id="stats" class="officer-stats"></div>
+      <input id="search" class="officer-search" type="search" placeholder="Search by crop, symptom or farmer" aria-label="Search reports">
+      <div id="list" class="officer-list"></div>
+    </section>
+  </main>
+  <script src="/officer.js"></script>
+</body>
+</html>

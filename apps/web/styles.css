@@ -1915,3 +1915,8 @@ html { scroll-behavior: smooth; }
 .officer-stats div:nth-child(2) strong { color: var(--alert-solid); }
 .officer-search { width: 100%; box-sizing: border-box; font: inherit; padding: 12px 16px; margin-bottom: 12px; border: 1px solid var(--line-strong); border-radius: 12px; }
 .officer-card[hidden] { display: none; }
+
+[hidden] { display: none !important; }
+.officer-page { padding-top: 32px; padding-bottom: 32px; }
+.officer-page .login-card { margin: 8vh auto; border: 1px solid var(--line-hairline); }
+.ping { padding: 14px 16px; border-radius: 12px; background: var(--alert-bg); border: 1px solid var(--alert-border); color: var(--alert-ink); font-weight: 700; }

@@ -243,7 +243,7 @@
   function currentView() {
     const h = location.hash.replace("#", "");
     if (h === "call") return callActive ? "call" : "chat";
-    return h === "chat" || h === "officer" ? h : "home";
+    return h === "chat" ? h : "home";
   }
 
   function applyView() {
@@ -806,6 +806,7 @@
   }
 
   async function refreshOfficerLog() {
+    return; // reports are only visible on the signed-in officer page
     let reports;
     try {
       const resp = await fetch("/api/reports");
@@ -881,6 +882,7 @@
   }
 
   async function refreshMetrics() {
+    return;
     try {
       const resp = await fetch("/api/metrics");
       if (!resp.ok) return;

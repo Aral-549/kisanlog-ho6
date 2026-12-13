@@ -46,6 +46,7 @@ class Settings(BaseModel):
     AWS_BEDROCK_ENABLED: bool = False
     # get_settings enables competition mode by default for the running application.
     COMPETITION_MODE: bool = False
+    OFFICER_PASSWORD: str = ""
 
     SQLITE_PATH: Path = Field(default_factory=lambda: REPO_ROOT / "work" / "reports.db")
     FIXTURES_DIR: Path = Field(default_factory=lambda: REPO_ROOT / "fixtures")
@@ -112,6 +113,7 @@ def get_settings() -> Settings:
             "AWS_BEDROCK_MODEL_ID", "us.amazon.nova-lite-v1:0"
         ).strip(),
         AWS_BEDROCK_ENABLED=_parse_bool(os.environ.get("AWS_BEDROCK_ENABLED"), False),
+        OFFICER_PASSWORD=os.environ.get("OFFICER_PASSWORD", ""),
         COMPETITION_MODE=_parse_bool(os.environ.get("COMPETITION_MODE"), True),
         SQLITE_PATH=sqlite_path,
         FIXTURES_DIR=fixtures_dir,
