@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, field_validator
 
 FieldName = Literal[
     "crop",
@@ -213,6 +213,19 @@ class SessionResetRequest(BaseModel):
     sessionId: str | None = None
     lang: str = "hi-IN"
     block: str | None = Field(default=None, pattern=r"^SYN-BLOCK-[A-C]$")
+
+
+class DemoFarmerRequest(BaseModel):
+    block: str = Field(pattern=r"^SYN-BLOCK-[A-C]$")
+    lang: str = Field(default="hi-IN", max_length=20)
+    turns: list[str] = Field(min_length=1, max_length=4)
+
+    @field_validator("turns")
+    @classmethod
+    def _turn_length(cls, v: list[str]) -> list[str]:
+        if any(not t.strip() or len(t) > 1000 for t in v):
+            raise ValueError("each turn needs 1-1000 characters")
+        return v
 
 
 class OutbreakCluster(BaseModel):

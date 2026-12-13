@@ -210,21 +210,6 @@
   function clearError() { $("login-error").textContent = ""; $("password").removeAttribute("aria-invalid"); $("password").closest(".ks-field").classList.remove("is-error"); }
   $("password").addEventListener("input", clearError);
 
-  // Judged demo: the server shares the password only when OFFICER_SHOW_PASSWORD=1 is set.
-  fetch("/api/officer/demo-hint")
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => {
-      if (!d || typeof d.password !== "string" || !d.password) return;
-      $("login-hint-pw").textContent = d.password;
-      $("login-hint").hidden = false;
-      $("login-hint-use").addEventListener("click", () => {
-        $("password").value = d.password;
-        clearError();
-        $("password").focus({ preventScroll: true });
-      });
-    })
-    .catch(() => { /* no hint: normal sign-in */ });
-
   $("ks-pw-toggle").addEventListener("click", (e) => {
     const on = $("password").type === "password";
     $("password").type = on ? "text" : "password";
@@ -305,21 +290,13 @@
   let simIdx = 0;
   const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   // Vercel can lose the in-memory session between requests: on 409 make ONE fresh session and replay that farmer's turns.
+  // One request per farmer: the server runs every turn in the same process, so a serverless
+  // instance switch can never lose the session between turns (no 409).
   async function runFarmer(block, turns) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const r0 = await post("/api/session/reset", { lang: "hi-IN", block });
-      if (!r0.ok) throw new Error(String(r0.status));
-      const s = await r0.json();
-      seeded.add(s.sessionId); saveSeeded();
-      let lost = false;
-      for (const text of turns) {
-        const r = await post("/api/turn-text", { sessionId: s.sessionId, requestId: crypto.randomUUID(), text, lang: "hi-IN" });
-        if (r.status === 409) { lost = true; break; }
-        if (!r.ok) throw new Error(String(r.status));
-      }
-      if (!lost) return;
-    }
-    throw new Error("409");
+    const r = await post("/api/demo/farmer", { block, lang: "hi-IN", turns });
+    if (!r.ok) throw new Error(String(r.status));
+    const s = await r.json();
+    if (s && s.sessionId) { seeded.add(s.sessionId); saveSeeded(); }
   }
   function busy(btn, label, on) { btn.disabled = on; if (label) btn.textContent = label; }
 
