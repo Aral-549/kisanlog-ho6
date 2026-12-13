@@ -145,6 +145,13 @@
     if ((await load()) && !timer) timer = setInterval(load, 10000);
   }
 
+  function officerLoginMessage(status) {
+    if (status === 503) return "Officer sign-in is unavailable right now.";
+    if (status === 401) return "गलत पासवर्ड · Wrong password";
+    if (status === 429) return "Too many tries. Please wait 5 minutes.";
+    return "Sign-in failed. Please try again.";
+  }
+
   $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const resp = await fetch("/api/officer/login", {
@@ -153,10 +160,7 @@
       body: JSON.stringify({ password: $("password").value }),
     });
     $("password").value = "";
-    const data = resp.ok ? null : await resp.json().catch(() => null);
-    $("login-error").textContent = resp.ok
-      ? ""
-      : (data && ((data.error && data.error.message) || data.detail || data.message)) || "Sign-in failed";
+    $("login-error").textContent = resp.ok ? "" : officerLoginMessage(resp.status);
     if (resp.ok) await start();
   });
 

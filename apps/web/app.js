@@ -53,6 +53,22 @@
       callMuted: "Muted",
       callHint: "Tap orb to interrupt",
       callRetry: "Didn't catch that. Please say it again.",
+      connReset: "कनेक्शन रीसेट हुआ, फिर भेजें · Connection reset, please send again",
+      sessionRestarted: "नई रिपोर्ट शुरू हुई, पहले की जानकारी फिर बताएं · Session restarted, please repeat earlier details",
+      retry: "Retry",
+      micTitle: "Microphone is blocked",
+      micHow: "माइक की अनुमति दें → Chrome ⋮ › Site settings › Microphone",
+      tryAgain: "Try again",
+      typeInstead: "Type instead",
+      callBusy: "Finish this message first, then start the call.",
+      callMicDenied: "Call could not start. Allow the microphone and try again.",
+      placeholder: "Type, or hold the mic to speak",
+      heard: "Heard",
+      usePtt: "Press to talk",
+      callReport: "Report",
+      mute: "Mute",
+      unmute: "Unmute",
+      endCallLabel: "End",
     },
     hi: {
       pttIdle: "बोलने के लिए दबाएँ",
@@ -87,6 +103,22 @@
       callMuted: "माइक बंद है",
       callHint: "रोकने के लिए गोले को दबाएँ",
       callRetry: "सुनाई नहीं दिया। फिर से बोलें।",
+      connReset: "कनेक्शन रीसेट हुआ, फिर भेजें · Connection reset, please send again",
+      sessionRestarted: "नई रिपोर्ट शुरू हुई, पहले की जानकारी फिर बताएं · Session restarted, please repeat earlier details",
+      retry: "फिर भेजें",
+      micTitle: "माइक की अनुमति दें",
+      micHow: "माइक की अनुमति दें → Chrome ⋮ › Site settings › Microphone",
+      tryAgain: "फिर कोशिश करें",
+      typeInstead: "लिखकर भेजें",
+      callBusy: "पहले यह संदेश पूरा होने दें, फिर कॉल शुरू करें।",
+      callMicDenied: "कॉल शुरू नहीं हुई। माइक की अनुमति देकर फिर कोशिश करें।",
+      placeholder: "लिखें, या माइक दबाकर बोलें",
+      heard: "सुना",
+      usePtt: "बटन दबाकर बोलें",
+      callReport: "रिपोर्ट",
+      mute: "म्यूट",
+      unmute: "माइक चालू",
+      endCallLabel: "खत्म",
     },
   };
 
@@ -139,6 +171,7 @@
   let isSendingTurn = false;
   let prevFieldValues = {};
   let wasEscalated = false;
+  let wasConfirming = false;
   let lastFieldDeltas = [];
 
   // Live call (hands-free) state
@@ -212,6 +245,13 @@
   const elOfflinePill = $("offline-pill");
   const elOfflinePillText = $("offline-pill-text");
   const elClusterList = $("cluster-list");
+  const elReportToggle = $("report-toggle");
+  const elReportBody = $("report-body");
+
+  // Demo-only controls (bad-signal toggle, block picker) show only with ?demo=1.
+  const DEMO_UI = new URLSearchParams(location.search).get("demo") === "1";
+  const elRadarControls = document.querySelector(".radar-controls");
+  if (elRadarControls) elRadarControls.hidden = !DEMO_UI;
 
   // Field radar (contracts/field-radar.md): offline queue, block, receipt.
   let simulateBadSignal = false;
@@ -290,7 +330,7 @@
     elViewCall.hidden = view !== "call";
     elViewOfficer.hidden = view !== "officer";
     elBack.hidden = view === "home";
-    elLedgerToggle.hidden = view !== "chat";
+    elLedgerToggle.hidden = true;
     document.body.classList.toggle("in-chat", view === "chat");
     document.body.classList.toggle("in-call", view === "call");
     document.body.classList.toggle("in-officer", view === "officer");
@@ -303,8 +343,10 @@
       void refreshOfficerLog();
       void refreshMetrics();
     }
-    if (view === "chat") scrollChatToBottom(false);
-    else window.scrollTo(0, 0);
+    if (view === "chat") {
+      if (elChatMessages.children.length) scrollChatToBottom(false);
+      else window.scrollTo(0, 0);
+    } else window.scrollTo(0, 0);
   }
 
   function goTo(view) {
@@ -342,7 +384,41 @@
     elCallAlert.textContent = t("alertTitle");
     elViewCall.lang = lang;
     elListenLabel.textContent = t("listening");
+    elTextInput.placeholder = t("placeholder");
+    $("report-title-text").textContent = lang === "hi" ? "रिपोर्ट" : "Crop report";
+    $("report-of").textContent = lang === "hi" ? "/6" : " of 6";
+    $("call-use-ptt").textContent = t("usePtt");
+    $("call-end-label").textContent = t("endCallLabel");
+    $("call-report-label").textContent = t("callReport");
+    $("call-mute-label").textContent = callMuted ? t("unmute") : t("mute");
+    renderCallFieldsPill();
+    if (window.ClaudeMotion && window.ClaudeMotion.captions && window.ClaudeMotion.captions.setLabels) {
+      window.ClaudeMotion.captions.setLabels({ farmer: t("you"), assistant: "KisanLog" });
+    }
     refreshPttLabel();
+    relabelFields();
+  }
+
+  function renderCallFieldsPill() {
+    elCallFieldsCount.textContent = t("callReport") + " " + elCallReportCount.textContent + "/6";
+  }
+
+  const FIELD_LABELS_HI = new Map([
+    ["crop", "फसल"],
+    ["sowing_date", "बुवाई की तारीख"],
+    ["growth_stage", "बढ़वार की अवस्था"],
+    ["symptom", "लक्षण"],
+    ["area_affected", "प्रभावित क्षेत्र"],
+    ["since_when", "कब से"],
+  ]);
+  const fieldLabel = (key) => (uiLang() === "hi" ? FIELD_LABELS_HI.get(key) : FIELD_LABELS.get(key)) || key;
+  function relabelFields() {
+    for (const grid of [elFieldsGrid, elCallFieldsGrid]) {
+      [...grid.children].forEach((card, i) => {
+        const n = card.querySelector(".field-name");
+        if (n && FIELD_ORDER[i]) n.textContent = fieldLabel(FIELD_ORDER[i][0]);
+      });
+    }
   }
 
   function refreshPttLabel() {
@@ -416,6 +492,52 @@
       row.appendChild(meta);
     }
     return row;
+  }
+
+  function appendNoticeRow({ text, actions = [], cls = "" }) {
+    const row = document.createElement("div");
+    row.className = "msg-row msg-assistant msg-notice " + cls;
+    const card = document.createElement("div");
+    card.className = "notice-card";
+    card.setAttribute("role", "alert");
+    const p = document.createElement("p");
+    p.className = "notice-text";
+    p.textContent = text;
+    card.appendChild(p);
+    if (actions.length) {
+      const bar = document.createElement("div");
+      bar.className = "notice-actions";
+      for (const a of actions) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-small " + (a.primary ? "btn-primary" : "btn-secondary");
+        b.textContent = a.label;
+        b.addEventListener("click", () => {
+          if (row.parentNode) row.parentNode.removeChild(row);
+          a.onClick();
+        });
+        bar.appendChild(b);
+      }
+      card.appendChild(bar);
+    }
+    row.appendChild(card);
+    elChatMessages.appendChild(row);
+    scrollChatToBottom();
+    return row;
+  }
+
+  const elToast = $("ks-toast");
+  let toastTimer = 0;
+  function showToast(text) {
+    elToast.textContent = text;
+    elToast.hidden = false;
+    void elToast.offsetWidth;
+    elToast.classList.add("is-in");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      elToast.classList.remove("is-in");
+      setTimeout(() => { elToast.hidden = true; }, 220);
+    }, 3400);
   }
 
   function showDraftFarmerBubble(text) {
@@ -502,7 +624,9 @@
         const tag = document.createElement("span");
         tag.className = "delta-tag";
         const valText = fv && !fv.missing ? fv.display || String(fv.value ?? "") : "updated";
-        tag.textContent = `${FIELD_LABELS.get(key) || String(key)}: ${valText}`;
+        const prev = prevFieldValues[key];
+        const lbl = fieldLabel(key);
+        tag.textContent = prev && fv && !fv.missing && prev !== valText ? lbl + ": " + prev + " → " + valText : lbl + ": " + valText;
         deltas.appendChild(tag);
       }
       row.appendChild(deltas);
@@ -695,7 +819,7 @@
     const nextFieldValues = {};
     const fieldDeltas = [];
 
-    for (const [key, label] of FIELD_ORDER) {
+    for (const [key] of FIELD_ORDER) {
       const fv = session.report[key] || { missing: true };
       const curDisp = fv.missing ? "" : fv.display || String(fv.value ?? "");
       if (!fv.missing) {
@@ -705,7 +829,7 @@
       const prevDisp = prevFieldValues[key];
       const wasUpdated = changedSet.has(key) && !fv.missing;
       const hasOldValueDiff = Boolean(wasUpdated && prevDisp && curDisp && prevDisp !== curDisp);
-      if (hasOldValueDiff) fieldDeltas.push(`${label}: ${prevDisp} → ${curDisp}`);
+      if (hasOldValueDiff) fieldDeltas.push(`${fieldLabel(key)}: ${prevDisp} → ${curDisp}`);
 
       const card = document.createElement("div");
       card.className = "field-card";
@@ -716,7 +840,7 @@
       headRow.className = "field-head-row";
       const nameEl = document.createElement("span");
       nameEl.className = "field-name";
-      nameEl.textContent = label;
+      nameEl.textContent = fieldLabel(key);
       headRow.appendChild(nameEl);
       if (hasOldValueDiff) {
         const updPill = document.createElement("span");
@@ -744,7 +868,7 @@
       if (!fv.missing && fv.raw && fv.raw !== curDisp) {
         const rawEl = document.createElement("div");
         rawEl.className = "field-raw";
-        rawEl.textContent = `Heard: "${fv.raw}"`;
+        rawEl.textContent = t("heard") + ': "' + fv.raw + '"';
         card.appendChild(rawEl);
       }
       elFieldsGrid.appendChild(card);
@@ -753,19 +877,30 @@
     prevFieldValues = nextFieldValues;
     lastFieldDeltas = fieldDeltas;
     elReportCount.textContent = String(filledCount);
+    elReportCard.hidden = filledCount === 0;
+    if (fieldDeltas.length) {
+      elReportCard.classList.remove("flash-turmeric");
+      void elReportCard.offsetWidth;
+      elReportCard.classList.add("flash-turmeric");
+    }
     elLedgerSummary.textContent = `${filledCount}/6 fields`;
 
     // Same cards in the live-call sheet (plain DOM clones, no listeners on them).
     elCallFieldsGrid.innerHTML = "";
     for (const node of elFieldsGrid.children) elCallFieldsGrid.appendChild(node.cloneNode(true));
     elCallReportCount.textContent = String(filledCount);
-    elCallFieldsCount.textContent = `${filledCount}/6 fields`;
+    renderCallFieldsPill();
   }
 
   function updateSaveButton() {
     const busy = isSendingTurn || isRecording || Boolean(pendingVoiceTurn);
     elSaveBtn.disabled = !SAVE_STATES.has(sessionState) || busy;
     for (const id of ["btn-yes", "btn-no", "btn-repeat"]) $(id).disabled = busy;
+    const confirming = SAVE_STATES.has(sessionState);
+    $("btn-yes").hidden = !confirming;
+    $("btn-no").hidden = !confirming;
+    if (confirming && !wasConfirming && window.ClaudeMotion) window.ClaudeMotion.composer.toggleTray(true);
+    wasConfirming = confirming;
   }
 
   function renderSession(session, { suppressInitialGreeting = false } = {}) {
@@ -816,6 +951,7 @@
   function renderMyReports() {
     const list = savedReports();
     $("my-count").textContent = list.length;
+    $("menu-my-count").textContent = String(list.length);
     $("my-list").replaceChildren(...list.map((item) => {
       const d = document.createElement("details");
       const s = document.createElement("summary"); s.textContent = item.title;
@@ -1127,7 +1263,7 @@
       } else if (msg.type === "error") {
         // Upstream error text is not for farmers; keep it in the console only.
         console.warn("STT stream error:", msg.message);
-        if (!isRecording) setStatus(t("sttDown"));
+        if (!isRecording) setStatus(t("ready"));
       } else if (msg.type === "state") {
         const endsTurn = Boolean(msg.session && msg.session.lastTurn);
         if (endsTurn && pendingVoiceTurn && pendingVoiceTurn.socket === socket) clearPendingVoiceTurn();
@@ -1227,11 +1363,15 @@
 
     fd.append("requestId", requestId);
     try {
-      const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
+      const resp = await withSessionRecovery((sid) => {
+        if (sid) fd.set("sessionId", sid);
+        return fetch("/api/stt-clip", { method: "POST", body: fd });
+      }, sessionId);
       if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
         clearDraftFarmerBubble();
-        setStatus(t("sttDown"));
+        setStatus(t("ready"));
+        showToast(resp.status === 503 ? t("sttDown") : t("connReset"));
         openTypeBox();
         return;
       }
@@ -1325,10 +1465,22 @@
     if (mediaStream === stream) mediaStream = null;
   }
 
-  function captureErrorText(err) {
-    const name = err && err.name;
-    if (name === "NotAllowedError" || name === "SecurityError" || name === "NotFoundError") return t("micDenied");
-    return t("sttDown");
+  function isMicDenied(err) {
+    const n = err && err.name;
+    return n === "NotAllowedError" || n === "SecurityError" || n === "NotFoundError";
+  }
+
+  function showMicBlockedCard(onRetry) {
+    const old = elChatMessages.querySelector(".msg-mic-blocked");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    appendNoticeRow({
+      cls: "msg-mic-blocked",
+      text: t("micTitle") + "\n" + t("micHow"),
+      actions: [
+        { label: t("tryAgain"), primary: true, onClick: onRetry },
+        { label: t("typeInstead"), onClick: () => elTextInput.focus() },
+      ],
+    });
   }
 
   function teardownGraph() {
@@ -1377,7 +1529,7 @@
         elDock.classList.add("is-recording");
         vibrate(25);
         refreshPttLabel();
-        showDraftFarmerBubble(t("listening"));
+        if (!window.ClaudeMotion) showDraftFarmerBubble(t("listening"));
       }
       turnPcmChunks.push(evt.data.buffer);
       flushPendingFrames();
@@ -1492,7 +1644,9 @@
         teardownGraph();
         clearDraftFarmerBubble();
         resetRecordingUi();
-        setStatus(captureErrorText(err));
+        setStatus(t("ready"));
+        if (isMicDenied(err)) showMicBlockedCard(() => { tapLatched = true; void startRecording(); });
+        else showToast(t("sttDown"));
         openTypeBox();
       }
     }
@@ -1938,7 +2092,7 @@
   }
 
   // ---------- Text turns ----------
-  async function sendTextTurn(text) {
+  async function sendTextTurn(text, { reuseRow = null } = {}) {
     const trimmed = text.trim();
     if (!trimmed || isSendingTurn || isRecording || pendingVoiceTurn) return;
     if (mustQueue()) {
@@ -1957,20 +2111,27 @@
     updateSaveButton();
     unlockMobileAudio();
     setStatus(t("thinking"));
-    farmerRow = appendFarmerMessage(trimmed, "text");
+    farmerRow = reuseRow || appendFarmerMessage(trimmed, "text");
     showThinkingBubble();
     const turnSessionId = sessionId;
 
     try {
-      const resp = await fetch("/api/turn-text", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: turnSessionId, requestId, text: trimmed.slice(0, 1000), lang: speechLang() }),
-      });
+      const resp = await withSessionRecovery(
+        (sid) => fetch("/api/turn-text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: sid, requestId, text: trimmed.slice(0, 1000), lang: speechLang() }),
+        }),
+        turnSessionId,
+      );
       if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
         clearThinkingBubble();
-        setStatus(t("offline"));
+        setStatus(t("ready"));
+        appendNoticeRow({
+          text: t("connReset"),
+          actions: [{ label: t("retry"), primary: true, onClick: () => void sendTextTurn(trimmed, { reuseRow: farmerRow }) }],
+        });
         return;
       }
       const session = await resp.json();
@@ -2002,6 +2163,38 @@
     }
   }
 
+  async function createFreshSession() {
+    try {
+      const resp = await fetch("/api/session/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lang: speechLang(), block: elBlockSelect.value }),
+      });
+      if (!resp.ok) return null;
+      const s = await resp.json();
+      return s && s.sessionId && s.report ? s : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // send(sid) must return a fetch() promise. On 409 make ONE new session, adopt it, resend once.
+  // Earlier answers lived in the lost session, so tell the farmer to repeat them (one toast).
+  async function withSessionRecovery(send, sid) {
+    const resp = await send(sid);
+    if (resp.status !== 409) return resp;
+    const fresh = await createFreshSession();
+    if (!fresh) return resp;
+    sessionId = fresh.sessionId;
+    sessionState = fresh.state || "IDLE";
+    offlineKey = null;
+    prevFieldValues = {};
+    connectSttSocket(true);
+    const again = await send(fresh.sessionId);
+    showToast(t("sessionRestarted"));
+    return again;
+  }
+
   async function startNewReport() {
     sessionEpoch += 1;
     isSendingTurn = false;
@@ -2022,6 +2215,7 @@
       wasEscalated = false;
       renderedReplyIds.clear();
       elChatMessages.innerHTML = "";
+      elReportCard.hidden = true;
       elFieldsGrid.innerHTML = "";
       elReportCount.textContent = "0";
       elLedgerSummary.textContent = "0/6 fields";
@@ -2035,12 +2229,14 @@
     }
     setStatus(t("connecting"));
     let session = null;
+    let httpFail = false;
     try {
       const resp = await fetch("/api/session/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lang: speechLang(), block: elBlockSelect.value }),
       });
+      httpFail = !resp.ok;
       if (resp.ok) session = await resp.json();
     } catch {
       session = null;
@@ -2051,7 +2247,7 @@
       // Later turns queue under a fresh offline key, not the previous farmer's session.
       sessionId = null;
       offlineKey = crypto.randomUUID();
-      setStatus(t("offline"));
+      setStatus(httpFail ? t("connReset") : t("offline"));
       return;
     }
     {
@@ -2063,6 +2259,7 @@
       clearDraftFarmerBubble();
       clearThinkingBubble();
       elChatMessages.innerHTML = "";
+      elReportCard.hidden = true;
       if (window.ClaudeMotion) window.ClaudeMotion.greeting.show();
       renderSession(session);
       setStatus(t("ready"));
@@ -2221,11 +2418,17 @@
 
     const stale = () => !callActive || mySeq !== callSeq || reqEpoch !== sessionEpoch;
     let payload = null;
+    let resp = null;
+    let netFail = false;
     fd.append("requestId", crypto.randomUUID());
     try {
-      const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
+      resp = await withSessionRecovery((sid) => {
+        if (sid) fd.set("sessionId", sid);
+        return fetch("/api/stt-clip", { method: "POST", body: fd });
+      }, sessionId);
       if (resp.ok) payload = await resp.json();
     } catch {
+      netFail = true;
       payload = null;
     }
     if (stale()) return;
@@ -2233,7 +2436,7 @@
     const text = payload && payload.turn_final ? String(payload.turn_final.text || "").trim() : "";
     if (!payload || !text) {
       setCallCaption(""); // drop the farmer's "…" placeholder line first
-      setCallCaption(payload ? t("callRetry") : t("offline"));
+      setCallCaption(payload ? t("callRetry") : netFail ? t("offline") : t("connReset"));
       setCallState(callMuted ? "muted" : "listening");
       return;
     }
@@ -2296,9 +2499,13 @@
   }
 
   async function startCall() {
-    if (callActive || isRecording || isSendingTurn || pendingVoiceTurn) return;
+    if (callActive) return;
+    if (isRecording || isSendingTurn || pendingVoiceTurn) {
+      showToast(t("callBusy"));
+      return;
+    }
     if (mustQueue()) {
-      setStatus(t("callNeedsSignal"));
+      showToast(t("callNeedsSignal"));
       return;
     }
     unlockMobileAudio();
@@ -2311,6 +2518,7 @@
     vad = null;
     elCallMute.setAttribute("aria-pressed", "false");
     elCallMute.setAttribute("aria-label", "Mute mic");
+    $("call-mute-label").textContent = t("mute");
     setCallCaption("");
     elCallDelta.hidden = true;
     elCallAlert.hidden = !wasEscalated;
@@ -2346,7 +2554,8 @@
       if (mySeq === callSeq && callActive) {
         console.warn("Call mic failed:", err && err.name, err && err.message);
         endCall({ navigate: true });
-        setStatus(captureErrorText(err));
+        if (isMicDenied(err)) showMicBlockedCard(() => void startCall());
+        else showToast(t("callMicDenied"));
         openTypeBox();
       }
       return;
@@ -2388,6 +2597,7 @@
     if (callStream) for (const tr of callStream.getAudioTracks()) tr.enabled = !callMuted;
     elCallMute.setAttribute("aria-pressed", String(callMuted));
     elCallMute.setAttribute("aria-label", callMuted ? "Unmute mic" : "Mute mic");
+    $("call-mute-label").textContent = callMuted ? t("unmute") : t("mute");
     if (callMuted && callState === "listening") setCallState("muted");
     else if (!callMuted && callState === "muted") setCallState("listening");
   }
@@ -2479,10 +2689,10 @@
     connectSttSocket(true);
   });
 
-  elLedgerToggle.addEventListener("click", () => {
-    elReportCard.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-    elReportCard.setAttribute("tabindex", "-1");
-    elReportCard.focus({ preventScroll: true });
+  elReportToggle.addEventListener("click", () => {
+    const open = elReportBody.getAttribute("data-open") !== "true";
+    elReportBody.setAttribute("data-open", String(open));
+    elReportToggle.setAttribute("aria-expanded", String(open));
   });
 
   $("brand-link").addEventListener("click", (e) => {
@@ -2494,11 +2704,20 @@
     else goTo("home");
   });
 
-  $("btn-start-voice-log").addEventListener("click", () => {
+  const USER_KEY = "kisanlog-user";
+  function enterChat() {
     unlockMobileAudio();
     goTo("chat");
     elPttBtn.focus({ preventScroll: true });
     if (lastReply && sessionState !== "LOGGED" && !isRecording) void playReplyTts(lastReply, sessionId);
+  }
+  $("btn-start-voice-log").addEventListener("click", () => {
+    unlockMobileAudio();
+    if (!localStorage.getItem(USER_KEY)) {
+      openLoginSheet();
+      return;
+    }
+    enterChat();
   });
 
   $("btn-hero-officer").addEventListener("click", () => goTo("officer"));
@@ -2609,28 +2828,134 @@
     }
   });
 
+  // ---------- Sign-in sheet (opens from Start voice log; never on its own) ----------
   const login = $("login");
-  const pageParts = () => [...document.body.children].filter((el) => el !== login && !el.contains(login));
-  function setLocked(locked) {
-    login.hidden = !locked;
-    pageParts().forEach((el) => { el.inert = locked; });
-    if (locked) $("login-name").focus();
+  const elLoginForm = $("login-form");
+  const elLoginName = $("login-name");
+  const elPassword = $("ks-password");
+  const elLoginError = $("login-error");
+  const elSubmit = $("ks-submit");
+  const pageParts = () => [...document.body.children].filter((el) => el !== login && !el.contains(login) && el !== elToast);
+  const sheetMs = () => (prefersReducedMotion() ? 0 : 280);
+
+  function openLoginSheet() {
+    login.hidden = false;
+    pageParts().forEach((el) => { el.inert = true; });
+    void login.offsetWidth;
+    login.classList.add("is-open");
+    setTimeout(() => elLoginName.focus({ preventScroll: true }), sheetMs());
   }
-  $("login-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = $("login-name").value.trim();
-    if (!name) return;
-    localStorage.setItem("kisanlog-user", `${name}|${$("login-village").value.trim()}`);
-    setLocked(false);
+  function closeLoginSheet() {
+    login.classList.remove("is-open");
+    pageParts().forEach((el) => { el.inert = false; });
+    setTimeout(() => { login.hidden = true; }, sheetMs());
+  }
+  function setRole(role) {
+    elLoginForm.dataset.role = role;
+    for (const b of elLoginForm.querySelectorAll(".ks-seg-btn")) b.setAttribute("aria-selected", String(b.dataset.role === role));
+    for (const c of elLoginForm.querySelectorAll(".ks-collapse")) {
+      c.querySelector(".ks-collapse-inner").inert = c.dataset.for !== role;
+    }
+    $("ks-submit-label").textContent = role === "farmer" ? "बोलना शुरू करें · Start speaking" : "साइन इन · Sign in";
+    $("ks-foot").textContent = role === "farmer" ? "डेमो · पासवर्ड नहीं चाहिए" : "Officer portal · extension officers only";
+    clearLoginError();
+  }
+  function clearLoginError() {
+    elLoginError.textContent = "";
+    for (const f of elLoginForm.querySelectorAll(".ks-field")) f.classList.remove("is-error");
+  }
+  function showLoginError(input, message) {
+    const field = input.closest(".ks-field");
+    elLoginError.textContent = message;
+    field.classList.remove("is-error");
+    void field.offsetWidth; // restart the shake
+    field.classList.add("is-error");
+    input.focus({ preventScroll: true });
+  }
+  function setSubmitState(state) {
+    elSubmit.dataset.state = state;
+    elSubmit.disabled = state === "loading" || state === "success";
+  }
+  function enterChatAfterLogin() {
+    closeLoginSheet();
+    setSubmitState("idle");
+    enterChat();
+  }
+  function finishFarmerLogin(name) {
+    try {
+      localStorage.setItem(USER_KEY, name + "|");
+    } catch {
+      // Storage blocked: still continue
+    }
     renderMyReports();
     renderProfile();
+    setSubmitState("success");
+    setTimeout(enterChatAfterLogin, prefersReducedMotion() ? 0 : 300);
+  }
+  function officerLoginMessage(status) {
+    if (status === 503) return "Officer sign-in is unavailable right now.";
+    if (status === 401) return "गलत पासवर्ड · Wrong password";
+    if (status === 429) return "Too many tries. Please wait 5 minutes.";
+    return "Sign-in failed. Please try again.";
+  }
+  async function officerSignIn(password) {
+    setSubmitState("loading");
+    let resp = null;
+    try {
+      resp = await fetch("/api/officer/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+    } catch {
+      setSubmitState("idle");
+      showLoginError(elPassword, "इंटरनेट नहीं है · No connection");
+      return;
+    }
+    if (!resp.ok) {
+      setSubmitState("idle");
+      showLoginError(elPassword, officerLoginMessage(resp.status));
+      return;
+    }
+    setSubmitState("success");
+    setTimeout(() => { location.href = "/officer"; }, prefersReducedMotion() ? 0 : 300);
+  }
+
+  elLoginForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    clearLoginError();
+    if (elLoginForm.dataset.role === "officer") {
+      if (!elPassword.value) return showLoginError(elPassword, "पासवर्ड लिखें · Please enter the password");
+      void officerSignIn(elPassword.value);
+      return;
+    }
+    const name = elLoginName.value.trim();
+    if (!name) return showLoginError(elLoginName, "नाम लिखें · Please enter your name");
+    finishFarmerLogin(name);
   });
+  $("ks-try").addEventListener("click", () => finishFarmerLogin("Kisan"));
+  for (const b of elLoginForm.querySelectorAll(".ks-seg-btn")) b.addEventListener("click", () => setRole(b.dataset.role));
+  $("ks-pw-toggle").addEventListener("click", (e) => {
+    const show = elPassword.type === "password";
+    elPassword.type = show ? "text" : "password";
+    e.currentTarget.setAttribute("aria-pressed", String(show));
+    e.currentTarget.textContent = show ? "Hide" : "Show";
+  });
+  elLoginName.addEventListener("input", clearLoginError);
+  elPassword.addEventListener("input", clearLoginError);
+  $("ks-backdrop").addEventListener("click", closeLoginSheet);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !login.hidden) closeLoginSheet();
+  });
+  setRole("farmer");
+
   $("btn-logout").addEventListener("click", () => {
     localStorage.removeItem("kisanlog-user");
     location.hash = "";
     location.reload();
   });
   function renderProfile() {
+    $("profile").hidden = !localStorage.getItem(USER_KEY);
     const [name = "", village = ""] = (localStorage.getItem("kisanlog-user") || "").split("|");
     $("profile-name").textContent = name;
     $("profile-village").textContent = village || "Village not added";
@@ -2647,8 +2972,6 @@
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("hashchange", onScroll);
 
-  // Officers coming from /officer to the outbreak dashboard do not need a farmer name.
-  setLocked(!localStorage.getItem("kisanlog-user") && currentView() !== "officer");
   renderMyReports();
   renderProfile();
 
@@ -2664,6 +2987,8 @@
   cmScript.async = false;
   // Without the motion layer the send arrow stays hidden and Enter adds a newline;
   // keep text sending working on our own.
+  // The script loads after the first applyCopy(), so relabel once it is ready.
+  cmScript.onload = () => applyCopy();
   cmScript.onerror = () => {
     elTextForm.classList.add("has-text");
     elTextInput.addEventListener("keydown", (e) => {
@@ -2714,8 +3039,30 @@
     if (queuedCount > 0 && !signalDown()) void syncQueue();
   });
 
+  const elProfile = $("profile");
+  document.addEventListener("click", (e) => {
+    if (elProfile.open && !elProfile.contains(e.target)) elProfile.open = false;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") elProfile.open = false;
+  });
+  elProfile.addEventListener("click", (e) => {
+    if (e.target.closest("a.menu-item, button.menu-item")) elProfile.open = false;
+  });
+  $("menu-my-reports").addEventListener("click", () => {
+    goTo("chat");
+    const wrap = document.querySelector(".my-reports");
+    wrap.classList.add("is-shown");
+    $("my-reports").open = true;
+    wrap.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+  });
+
   registerServiceWorker();
   applyCopy();
+  // A direct /#chat visit without a name shows the landing page first.
+  if (!localStorage.getItem(USER_KEY) && location.hash && location.hash !== "#officer") {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   applyView();
   void startNewReport();
 })();
