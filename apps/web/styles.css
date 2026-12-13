@@ -2115,6 +2115,70 @@ body.in-call .topbar {
   font-weight: 700;
 }
 
+/* Officer graph polish: hover spotlight, tooltip card, live headline, scrub crosshair. */
+.od { --od-terracotta: var(--accent-forest); }
+:root[data-theme="dark"] .od { --od-terracotta: #7FB89A; }
+.od.has-spot .is-faded { opacity: 0.28 !important; transition: opacity 180ms linear; }
+.od.has-spot .od-edge.is-faded, .od.has-spot .od-spoke.is-faded { opacity: 0.12 !important; }
+
+.od-headline {
+  min-height: 1.4em;
+  margin: 10px 4px 0;
+  color: var(--ink-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.od-headline.is-swap { animation: od-head-in 200ms ease-out both; }
+@keyframes od-head-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+.od-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  min-width: 180px;
+  max-width: 240px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms linear;
+}
+.od-tip.is-on { opacity: 1; }
+.od-tip-title { margin: 0 0 6px; font-size: 0.8125rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.od-tip-rows { display: grid; gap: 2px; margin: 0; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.od-tip-rows div { display: flex; justify-content: space-between; gap: 12px; }
+.od-tip-rows dt { color: var(--ink-tertiary); }
+.od-tip-rows dd { margin: 0; font-weight: 600; text-align: right; }
+
+.od-leg-item { cursor: default; border-radius: 6px; outline-offset: 2px; }
+.od-leg-item:hover, .od-leg-item:focus-visible { color: var(--ink-primary); }
+
+.od-spark-cross { stroke: var(--ink-tertiary); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; opacity: 0; }
+.od-spark-ring { fill: var(--bg-surface); stroke: var(--accent-forest); stroke-width: 1.6; vector-effect: non-scaling-stroke; opacity: 0; }
+.od-spark.is-scrub .od-spark-cross, .od-spark.is-scrub .od-spark-ring { opacity: 1; }
+.od-spark { cursor: crosshair; }
+.od-ins-note.is-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ink-primary);
+  color: var(--bg-surface);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .od-headline.is-swap { animation: none; }
+  .od.has-spot .is-faded, .od-tip { transition: none; }
+}
+
 .officer-head-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
 /* Officer view is wider so the constellation and feed sit side by side. */
