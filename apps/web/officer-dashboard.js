@@ -163,6 +163,9 @@
     g.appendChild(lab);
     g.addEventListener("click", function () { toggleHub(g._key); });
     g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleHub(g._key); } });
+    var hEnter = function () { var k = g._key; var logs = S.logs.filter(function (x) { return keyOf(x) === k; }); spot(function (x) { return keyOf(x) === k; }, groupLine(k, logs)); };
+    g.addEventListener("pointerenter", hEnter); g.addEventListener("focus", hEnter);
+    g.addEventListener("pointerleave", function () { spot(null); }); g.addEventListener("blur", function () { spot(null); });
     return g;
   }
   function updateHub(g, hb) {
@@ -188,8 +191,10 @@
     g.appendChild(dot);
     g.addEventListener("click", function () { open(l.id); });
     g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(l.id); } });
-    g.addEventListener("pointerenter", function () { hot(l.id, true); });
-    g.addEventListener("pointerleave", function () { hot(l.id, false); });
+    var enter = function () { hot(l.id, true); var c = spotGroupOf(l.id); if (c) showTip(c); };
+    var leave = function () { hot(l.id, false); spot(null); hideTip(); };
+    g.addEventListener("pointerenter", enter); g.addEventListener("focus", enter);
+    g.addEventListener("pointerleave", leave); g.addEventListener("blur", leave);
     return g;
   }
   function edgeCoords(hb, p) { return { x1: hb.x, y1: hb.y, x2: p.x, y2: p.y }; }
@@ -297,6 +302,62 @@
   function hot(id, on) { cls(S.nodeEls.get(id), "is-hot", on); cls(S.rowEls.get(id), "is-hot", on); }
   function toggleHub(key) { S.hub = S.hub === key ? null : key; applyHighlight(); if (S.hub) { var first = S.list.querySelector(".od-row:not(.is-gone)"); if (first && first.scrollIntoView) first.scrollIntoView({ block: "nearest" }); } }
 
+  /* ---------- hover spotlight, tooltip, headline (KisanLog addition) ---------- */
+  function spot(pred, line) {
+    var on = typeof pred === "function";
+    cls(S.root, "has-spot", on);
+    S.logs.forEach(function (l) {
+      var keep = !on || pred(l);
+      cls(S.nodeEls.get(l.id), "is-faded", !keep);
+      cls(S.edgeEls.get(l.id), "is-faded", !keep);
+      cls(S.rowEls.get(l.id), "is-faded", !keep);
+    });
+    (S.layout ? S.layout.hubs : []).forEach(function (hb) {
+      var g = S.hubEls.get(hb.key); if (!g) return;
+      var keep = !on || hb.logs.some(pred);
+      cls(g, "is-faded", !keep); cls(S.spokeEls.get(hb.key), "is-faded", !keep);
+    });
+    setHeadline(on ? line : null);
+  }
+  function defaultHeadline() {
+    var n = S.logs.length, keys = Object.keys(S.clusters);
+    if (!n) return "No reports yet. Load demo reports or log one from the chat.";
+    if (!keys.length) return n + (n === 1 ? " report" : " reports") + ", no block cluster yet.";
+    var k = keys[0], c = S.clusters[k], farmers = new Set(c.map(function (l) { return l.farmer; })).size;
+    return k + ": " + farmers + " farmers within 48 h" + (keys.length > 1 ? " · " + (keys.length - 1) + " more cluster" + (keys.length > 2 ? "s" : "") : "") + ".";
+  }
+  function setHeadline(line) {
+    var text = line || defaultHeadline();
+    if (S.headline.textContent === text) return;
+    S.headline.classList.remove("is-swap"); void S.headline.offsetWidth;
+    S.headline.textContent = text; S.headline.classList.add("is-swap");
+  }
+  function groupLine(key, logs) {
+    var farmers = new Set(logs.map(function (l) { return l.farmer; })).size;
+    var flagged = logs.filter(function (l) { return l.flagged; }).length;
+    var acres = logs.reduce(function (a, l) { return a + (l.acres || 0); }, 0);
+    return key + ": " + farmers + (farmers === 1 ? " farmer" : " farmers") + (acres ? " · " + acres.toFixed(1) + " acre" : "") + (flagged ? " · " + flagged + " flagged" : "");
+  }
+  function showTip(l) {
+    var g = S.nodeEls.get(l.id); if (!g || !S.svg.getBoundingClientRect) return;
+    var box = S.svg.getBoundingClientRect(), wrap = S.tip.parentNode.getBoundingClientRect(), k = box.width / VB.w;
+    S.tipTitle.textContent = (l.symptomText || l.symptom) + " · " + l.crop;
+    S.tipRows.textContent = "";
+    [["Farmer", l.farmer], ["Block", l.block], ["Area", l.acres ? l.acres + " acre" : "—"], ["Logged", ago(l.ts)], ["Status", l.flagged ? "Flagged" : (S.outbreakIds.has(l.id) ? "In block cluster" : "Not rated")]]
+      .forEach(function (r) { S.tipRows.appendChild(h("div", null, [h("dt", { text: r[0] }), h("dd", { text: r[1] })])); });
+    var x = box.left - wrap.left + g._x * k, y = box.top - wrap.top + g._y * k;
+    var flip = x > wrap.width - 200;
+    S.tip.style.transform = "translate(" + (flip ? x - 14 : x + 14).toFixed(0) + "px," + (y - 12).toFixed(0) + "px)" + (flip ? " translateX(-100%)" : "");
+    S.tip.classList.add("is-on");
+  }
+  function cur(id) { for (var i = 0; i < S.logs.length; i++) if (S.logs[i].id === id) return S.logs[i]; return null; }
+  function spotGroupOf(id) {
+    var l = cur(id); if (!l) return null;
+    var k = keyOf(l); spot(function (x) { return keyOf(x) === k; }, groupLine(k, S.logs.filter(function (x) { return keyOf(x) === k; })));
+    return l;
+  }
+  function hideTip() { S.tip.classList.remove("is-on"); }
+
   /* ---------- feed ---------- */
   function renderFeed(newIds) {
     newIds = newIds || [];
@@ -305,7 +366,7 @@
     sorted.forEach(function (l) {
       var li = S.rowEls.get(l.id);
       if (!li) {
-        var btn = h("button", { type: "button", class: "od-row", onclick: function () { open(l.id); }, onpointerenter: function () { hot(l.id, true); }, onpointerleave: function () { hot(l.id, false); } }, [
+        var btn = h("button", { type: "button", class: "od-row", onclick: function () { open(l.id); }, onpointerenter: function () { hot(l.id, true); spotGroupOf(l.id); }, onpointerleave: function () { hot(l.id, false); spot(null); } }, [
           h("span", { class: "od-row-dot sev-b-" + l.severity }),
           h("span", { class: "od-row-main" }, [h("span", { class: "od-row-title", text: l.symptom + " · " + l.crop }), h("span", { class: "od-row-sub" })]),
           h("span", { class: "od-row-tag sev-c-" + l.severity, text: l.severity === "Unrated" ? "Not rated" : "Flagged" })
@@ -362,6 +423,7 @@
     path.setAttribute("d", d);
     path.style.transition = "none"; path.style.strokeDashoffset = "1"; void path.getBoundingClientRect();
     path.style.transition = ""; requestAnimationFrame(function () { path.style.strokeDashoffset = "0"; });
+    S.sparkPts = pts; S.sparkVals = vals;
     var last = pts[pts.length - 1]; S.sparkEnd.setAttribute("cx", last[0]); S.sparkEnd.setAttribute("cy", last[1]);
     S.sparkToday.textContent = today + " in last 24h";
     var total = S.logs.length || 1, high = S.logs.filter(function (l) { return l.severity === "High"; }).length;
@@ -389,7 +451,7 @@
     computeClusters();
     renderGraph(mode || "update", newIds);
     renderFeed(newIds);
-    renderKpis(); renderInsights();
+    renderKpis(); renderInsights(); setHeadline(null);
     var fresh = Object.keys(S.clusters).filter(function (k) { return !before.has(k); });
     if (fresh.length && mode !== "init") {
       var k = fresh[0], member = S.clusters[k][S.clusters[k].length - 1];
@@ -462,6 +524,13 @@
     S.insp.classList.add("is-open"); S.scrim.classList.add("is-open"); S.insp.setAttribute("aria-hidden", "false");
     setTimeout(function () { S.inspClose.focus({ preventScroll: true }); }, 60);
   }
+  function legendItem(dotClass, label, pred, line) {
+    var el = h("span", { class: "od-leg-item", tabindex: 0 }, [h("i", { class: dotClass }), label]);
+    var on = function () { var n = S.logs.filter(pred).length; spot(pred, line + ": " + n); };
+    el.addEventListener("pointerenter", on); el.addEventListener("focus", on);
+    el.addEventListener("pointerleave", function () { spot(null); }); el.addEventListener("blur", function () { spot(null); });
+    return el;
+  }
   function svgIcon(d) { var sv = s("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }); sv.appendChild(s("path", { d: d })); return sv; }
   function stopAudio() { if (S.audio) { try { S.audio.pause(); } catch (e) {} S.audio = null; } clearTimeout(S.playT); }
   function togglePlay(l, wave, btn, secs) {
@@ -523,8 +592,9 @@
     S.svg = svg;
     S.graphEmpty = h("div", { class: "od-graph-empty" }, [h("span", { text: "No logs match this view" })]);
     var legend = h("div", { class: "od-legend" }, [
-      h("span", null, [h("i", { class: "sev-b-High" }), "Flagged"]), h("span", null, [h("i", { class: "sev-b-Unrated" }), "Not rated"]),
-      h("span", null, [h("i", { class: "ring" }), "Outbreak cluster = 2+ farmers, same block & symptom, 48h"])
+      legendItem("sev-b-High", "Flagged", function (l) { return l.flagged; }, "Flagged reports"),
+      legendItem("sev-b-Unrated", "Not rated", function (l) { return !l.flagged; }, "Reports not flagged"),
+      legendItem("ring", "Outbreak cluster = 2+ farmers, same block & symptom, 48h", function (l) { return S.outbreakIds.has(l.id); }, "Reports in a block cluster")
     ]);
 
     // insights
@@ -532,6 +602,20 @@
     spark.appendChild(s("line", { class: "od-spark-base", x1: 0, y1: 47, x2: 240, y2: 47 }));
     S.sparkPath = s("path", { class: "od-spark-path", pathLength: 1 }); spark.appendChild(S.sparkPath);
     S.sparkEnd = s("circle", { class: "od-spark-end", r: 3 }); spark.appendChild(S.sparkEnd);
+    S.sparkCross = s("line", { class: "od-spark-cross", x1: 0, x2: 0, y1: -4, y2: 48 }); spark.appendChild(S.sparkCross);
+    S.sparkRing = s("circle", { class: "od-spark-ring", r: 4 }); spark.appendChild(S.sparkRing);
+    spark.addEventListener("pointermove", function (e) {
+      if (!S.sparkPts) return;
+      var b = spark.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 248 - 4;
+      var i = Math.max(0, Math.min(6, Math.round(x / 40))), pt = S.sparkPts[i];
+      S.sparkCross.setAttribute("x1", pt[0]); S.sparkCross.setAttribute("x2", pt[0]);
+      S.sparkRing.setAttribute("cx", pt[0]); S.sparkRing.setAttribute("cy", pt[1]);
+      cls(spark, "is-scrub", true);
+      var day = new Date(Date.now() - (6 - i) * 24 * HOUR);
+      S.sparkToday.textContent = (i === 6 ? "Today" : day.toLocaleDateString([], { day: "numeric", month: "short" })) + ": " + S.sparkVals[i] + (S.sparkVals[i] === 1 ? " report" : " reports");
+      cls(S.sparkToday, "is-pill", true);
+    });
+    spark.addEventListener("pointerleave", function () { cls(spark, "is-scrub", false); cls(S.sparkToday, "is-pill", false); S.sparkToday.textContent = S.sparkVals ? S.sparkVals[6] + " in last 24h" : ""; });
     S.sparkToday = h("span", { class: "od-ins-note" });
     var ring = s("svg", { viewBox: "0 0 40 40", "aria-hidden": "true" });
     ring.appendChild(s("circle", { class: "od-ring-track", cx: 20, cy: 20, r: 15.9155 }));
@@ -541,7 +625,10 @@
       h("div", null, [h("p", { class: "od-ins-label", text: "Reports per day · last 7 days" }), spark, S.sparkToday]),
       h("div", { class: "od-ring" }, [ring, h("div", null, [h("div", { class: "od-ring-pct" }, [S.ringPct, "%"]), h("span", { class: "od-ins-note", text: "logs not flagged" })])])
     ]);
-    var graphPanel = h("section", { class: "od-panel od-graph-panel", "aria-label": "Outbreak constellation" }, [toolbar, h("div", { class: "od-graph-wrap" }, [svg, S.graphEmpty]), legend, insights]);
+    S.headline = h("p", { class: "od-headline", "aria-live": "polite" });
+    S.tipTitle = h("p", { class: "od-tip-title" }); S.tipRows = h("dl", { class: "od-tip-rows" });
+    S.tip = h("div", { class: "od-tip", "aria-hidden": "true" }, [S.tipTitle, S.tipRows]);
+    var graphPanel = h("section", { class: "od-panel od-graph-panel", "aria-label": "Outbreak constellation" }, [toolbar, S.headline, h("div", { class: "od-graph-wrap" }, [svg, S.graphEmpty, S.tip]), legend, insights]);
 
     // feed
     S.feedCount = h("span", { class: "od-feed-count" });
