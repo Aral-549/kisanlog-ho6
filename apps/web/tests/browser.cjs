@@ -6,7 +6,8 @@ const base = process.env.KISANLOG_URL || 'http://127.0.0.1:8000';
 const scenario = 'Paddy, sowing date 1 November 2026, tillering stage, yellow leaves, affected area 2 acres, symptoms since 2 weeks.';
 const results = [];
 let browser;
-async function check(name, run) { await run(); results.push(name); console.log(`PASS ${name}`); }
+const failures = [];
+async function check(name, run) { try { await run(); results.push(name); console.log(`PASS ${name}`); } catch (e) { failures.push(name); console.log(`FAIL ${name}: ${String(e.message).split('\n').slice(0,4).join(' | ').slice(0,240)}`); } }
 async function setup({width = 1440, motion = 'no-preference', mic = 'denied', voice = false, ttsFailure = false} = {}) {
  const context = await browser.newContext({ viewport: {width, height:900}, reducedMotion:motion, serviceWorkers:'block' });
  const page = await context.newPage(); const errors = []; const api = [];
@@ -161,7 +162,8 @@ async function start(page) { await page.click('#btn-hero-call'); await page.wait
    await page.click('#call-end');
    await context.close();
  });
- console.log(`${results.length} browser checks passed.`);
- fs.writeFileSync('work/browser-results/results.json',JSON.stringify(results,null,2));
+ console.log(`${results.length} browser checks passed, ${failures.length} failed.`);
+ fs.writeFileSync('work/browser-results/results.json',JSON.stringify({passed:results,failed:failures},null,2));
+ if (failures.length) process.exitCode = 1;
  await browser.close();
 })().catch(async e=>{console.error(e);await browser?.close();process.exitCode=1;});

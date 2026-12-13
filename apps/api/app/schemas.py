@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 FieldName = Literal[
     "crop",
@@ -21,6 +21,7 @@ AreaUnit = Literal[
     "bigha",
     "decimal",
     "guntha",
+    "katha",
     "percent",
     "fraction",
     "unknown",
@@ -179,6 +180,15 @@ class SessionView(BaseModel):
     changedFields: list[FieldName] = Field(default_factory=list)
     lastAskedField: FieldName | None = None
     questionsAsked: int = 0
+    processingMs: int = 0  # server time for this turn (extract + escalation + reply); judge view
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def shakyFields(self) -> list[FieldName]:
+        """Doubtful values the read-back asked the farmer to double-check (UI highlights them)."""
+        from app.shaky import shaky_fields
+
+        return shaky_fields(self.report)
 
 
 class SyntheticFarmer(BaseModel):

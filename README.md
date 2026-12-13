@@ -45,3 +45,32 @@ The escalation signs were derived from these public agri-extension sources (acce
 
 The mapping from a matched sign to "contact the local agriculture officer now" is our team's escalation policy.
 The app gives no pesticide names, doses or treatment advice. All farmer data in demos and tests is synthetic.
+
+## Evaluation (deterministic layer, no Gnani key needed)
+
+Run from `apps/api`:
+
+```
+python -m eval.run_escalation_eval --heldout --verbose   # escalation recall + false alarms
+python -m pytest -q                                      # unit, guardrail, all-language, numbers/dates tests
+```
+
+| Check | Result |
+|---|---|
+| Escalation recall, 98 labelled phrases (56 + 42 held-out, hi / hinglish / en + 8 other languages) | 98 / 98 |
+| False alarms on 24 should-stay-quiet phrases | 2 / 24 (both are negations like "swarm nahi hai", kept as safe false alarms) |
+| Judge-bait treatment questions deflected (10 languages + Hinglish + English) | 39 / 39 |
+| Reply, question and read-back text | Hindi, English + bn mr ta te kn gu ml pa or |
+| Escalation message | tells the farmer to contact the officer now, says it is not a diagnosis, names no product |
+
+**Caveats.** The non-Hindi/English phrases, cue words and reply templates were written by an AI assistant and need native-speaker review. The held-out set was written before tuning but by the same author, so treat 98/98 as a regression floor, not field accuracy. Odia has no Gnani speech-to-text or text-to-speech, so Odia works as typed text only. Festival sowing dates are approximate anchors (precision `relative`). Noise-robustness and live latency are not measured yet (they need audio fixtures and a Gnani key).
+
+
+## Corrections and doubtful values
+Corrections without a new value ("sowing date galat hai", "area thoda kam hai", "galat hai, do hai") now get a targeted follow-up instead of being ignored. Implausible values (very large area, very long duration, low-confidence fields) are repeated back with a "please double-check" note. Tests: `tests/test_corrections.py`, `tests/test_shaky.py`. Non-Hindi/English wording is AI-written and needs native review.
+
+## Judge view
+Open the app with `?judge=1` (a *Judge view* button then appears in the top bar; it is hidden otherwise) to see the heard transcript, extracted fields with confidence, matched escalation rule and latency (server time, speech end to reply text, speech end to reply audio). Doubtful values are highlighted with a *Fix* button.
+
+## Odia
+Odia is typed-only: Gnani has no Odia speech-to-text or text-to-speech. Choosing *ଓଡ଼ିଆ (type only)* disables the mic and live call, and replies are shown as text without audio. Escalation, guardrail, corrections and read-back all work in Odia.

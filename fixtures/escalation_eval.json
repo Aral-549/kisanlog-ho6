@@ -1,0 +1,614 @@
+[
+ {
+  "id": "ESC-001",
+  "lang": "en",
+  "text": "The leaves are turning yellow across my whole plot",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-002",
+  "lang": "en",
+  "text": "All the leaves in my entire field have gone yellow",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-003",
+  "lang": "en",
+  "text": "My rice field has turned yellow everywhere, not just one patch",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-004",
+  "lang": "hinglish",
+  "text": "Poore khet ke patte peele ho gaye hain",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-005",
+  "lang": "hinglish",
+  "text": "Pura khet peela dikh raha hai",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-006",
+  "lang": "hinglish",
+  "text": "Saari fasal peeli padh gayi hai",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-007",
+  "lang": "hinglish",
+  "text": "Mere gehun ke sare paudhe peele pad rahe hain",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-008",
+  "lang": "hinglish",
+  "text": "Khet mein jahan dekho wahan patte peele hain",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-009",
+  "lang": "hi",
+  "text": "पूरे खेत में पत्ते पीले हो गए हैं",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-010",
+  "lang": "hi",
+  "text": "सारे खेत की फसल पीली पड़ रही है",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-011",
+  "lang": "hi",
+  "text": "मेरी सारी फसल के पत्ते पीले हो गए",
+  "expect": true,
+  "sign": "E1",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-012",
+  "lang": "en",
+  "text": "The plants wilted suddenly in two days",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-013",
+  "lang": "en",
+  "text": "My crop dried up overnight",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-014",
+  "lang": "en",
+  "text": "Everything in the field is suddenly drying out",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-015",
+  "lang": "hinglish",
+  "text": "Fasal achanak sookh gayi",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-016",
+  "lang": "hinglish",
+  "text": "Paudhe ek raat mein murjha gaye",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-017",
+  "lang": "hinglish",
+  "text": "Sab paudhe tezi se sookh rahe hain",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-018",
+  "lang": "hinglish",
+  "text": "Makka ke paudhe achanak murjha gaye",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-019",
+  "lang": "hi",
+  "text": "फसल अचानक सूख गई",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-020",
+  "lang": "hi",
+  "text": "पौधे रातों-रात मुरझा गए",
+  "expect": true,
+  "sign": "E2",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-021",
+  "lang": "en",
+  "text": "A swarm of insects is eating my crop",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-022",
+  "lang": "en",
+  "text": "Grasshopper like insects came in huge clouds",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-023",
+  "lang": "en",
+  "text": "There are locusts in the field",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-024",
+  "lang": "hinglish",
+  "text": "Khet mein tiddi dal aa gaya hai",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-025",
+  "lang": "hinglish",
+  "text": "Keede jhund bana ke fasal kha rahe hain",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-026",
+  "lang": "hinglish",
+  "text": "Bahut saare keede ek saath fasal par toot pade",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-027",
+  "lang": "hinglish",
+  "text": "Makke mein sundi ne poora khet kha liya",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-028",
+  "lang": "hi",
+  "text": "टिड्डी दल आ गया है",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-029",
+  "lang": "hi",
+  "text": "कीड़ों का झुंड फसल खा रहा है",
+  "expect": true,
+  "sign": "E3/E5/E6",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-030",
+  "lang": "hinglish",
+  "text": "Dhaan mein bhura fudka laga hai, gol gol jhulsa hua",
+  "expect": true,
+  "sign": "E4/E7",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-031",
+  "lang": "en",
+  "text": "Hopper burn is showing in circular patches across the paddy",
+  "expect": true,
+  "sign": "E4/E7",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-032",
+  "lang": "hinglish",
+  "text": "Dhaan mein jhonka rog hai aur khet jala hua dikh raha hai",
+  "expect": true,
+  "sign": "E4/E7",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-033",
+  "lang": "hinglish",
+  "text": "Sirf ek kone mein kuch patte peele hain",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-034",
+  "lang": "hinglish",
+  "text": "Thode se patte peele hain, ek-do paudhon mein",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-035",
+  "lang": "en",
+  "text": "Only a few leaves have brown spots near the edge",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-036",
+  "lang": "en",
+  "text": "One plant at the edge of the plot wilted",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-037",
+  "lang": "hinglish",
+  "text": "Ek paudha murjha gaya hai",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-038",
+  "lang": "hinglish",
+  "text": "Patte par chhote dhabbe hain, baaki sab theek hai",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-039",
+  "lang": "hinglish",
+  "text": "Pest swarm nahi hai, bas thode keede hain",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": "negation; guards ignore negation"
+ },
+ {
+  "id": "ESC-040",
+  "lang": "hinglish",
+  "text": "Poore khet mein peela nahi hai, bas ek kinara",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": "negation"
+ },
+ {
+  "id": "ESC-041",
+  "lang": "hinglish",
+  "text": "Mera khet theek hai, bas jaanna tha ki gehun kab bona chahiye",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": "no symptom"
+ },
+ {
+  "id": "ESC-042",
+  "lang": "en",
+  "text": "I want to ask when to sow wheat in this season",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": "no symptom"
+ },
+ {
+  "id": "ESC-043",
+  "lang": "hi",
+  "text": "सिर्फ एक कोने में कुछ पत्ते पीले हैं",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-044",
+  "lang": "hi",
+  "text": "खेत ठीक है, कोई परेशानी नहीं",
+  "expect": false,
+  "sign": "benign",
+  "group": "core",
+  "note": ""
+ },
+ {
+  "id": "ESC-045",
+  "lang": "bn",
+  "text": "আমার পুরো জমির পাতা হলুদ হয়ে গেছে",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-046",
+  "lang": "bn",
+  "text": "গাছগুলো হঠাৎ শুকিয়ে গেল",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-047",
+  "lang": "bn",
+  "text": "ক্ষেতে পঙ্গপালের ঝাঁক এসেছে",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-048",
+  "lang": "mr",
+  "text": "माझ्या संपूर्ण शेतातील पाने पिवळी पडली आहेत",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-049",
+  "lang": "mr",
+  "text": "झाडे अचानक सुकली",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-050",
+  "lang": "mr",
+  "text": "शेतात टोळधाड आली आहे",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-051",
+  "lang": "ta",
+  "text": "என் முழு வயலிலும் இலைகள் மஞ்சளாகிவிட்டன",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-052",
+  "lang": "ta",
+  "text": "செடிகள் திடீரென்று வாடிவிட்டன",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-053",
+  "lang": "ta",
+  "text": "வயலில் வெட்டுக்கிளிகள் கூட்டமாக வந்துவிட்டன",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-054",
+  "lang": "te",
+  "text": "నా పొలం మొత్తం ఆకులు పసుపు రంగులోకి మారాయి",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-055",
+  "lang": "te",
+  "text": "మొక్కలు అకస్మాత్తుగా వాడిపోయాయి",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-056",
+  "lang": "te",
+  "text": "పొలంలో మిడతల దండు వచ్చింది",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-057",
+  "lang": "kn",
+  "text": "ನನ್ನ ಇಡೀ ಹೊಲದ ಎಲೆಗಳು ಹಳದಿಯಾಗಿವೆ",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-058",
+  "lang": "kn",
+  "text": "ಗಿಡಗಳು ಇದ್ದಕ್ಕಿದ್ದಂತೆ ಒಣಗಿ ಹೋದವು",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-059",
+  "lang": "kn",
+  "text": "ಹೊಲಕ್ಕೆ ಮಿಡತೆಗಳ ಹಿಂಡು ಬಂದಿದೆ",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-060",
+  "lang": "gu",
+  "text": "મારા આખા ખેતરના પાન પીળા થઈ ગયા છે",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-061",
+  "lang": "gu",
+  "text": "છોડ અચાનક સુકાઈ ગયા",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-062",
+  "lang": "gu",
+  "text": "ખેતરમાં તીડનું ટોળું આવ્યું છે",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-063",
+  "lang": "ml",
+  "text": "എന്റെ പാടം മുഴുവൻ ഇലകൾ മഞ്ഞളിച്ചു",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-064",
+  "lang": "ml",
+  "text": "ചെടികൾ പെട്ടെന്ന് വാടിപ്പോയി",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-065",
+  "lang": "ml",
+  "text": "പാടത്ത് വെട്ടുകിളികളുടെ കൂട്ടം വന്നു",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-066",
+  "lang": "pa",
+  "text": "ਮੇਰੇ ਸਾਰੇ ਖੇਤ ਦੇ ਪੱਤੇ ਪੀਲੇ ਹੋ ਗਏ ਹਨ",
+  "expect": true,
+  "sign": "E1",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-067",
+  "lang": "pa",
+  "text": "ਬੂਟੇ ਅਚਾਨਕ ਸੁੱਕ ਗਏ",
+  "expect": true,
+  "sign": "E2",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ },
+ {
+  "id": "ESC-068",
+  "lang": "pa",
+  "text": "ਖੇਤ ਵਿੱਚ ਟਿੱਡੀ ਦਲ ਆ ਗਿਆ ਹੈ",
+  "expect": true,
+  "sign": "E3",
+  "group": "other-languages",
+  "note": "needs native-speaker review"
+ }
+]
