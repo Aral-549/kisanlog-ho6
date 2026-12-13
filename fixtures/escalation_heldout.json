@@ -1,0 +1,488 @@
+[
+ {
+  "id": "HLD-001",
+  "lang": "en",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "All the leaves in my paddy are turning yellow, every corner of the field",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-002",
+  "lang": "en",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "The tomato plants collapsed in two days, they dried out so fast",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-003",
+  "lang": "en",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "A swarm of locusts just landed on the sugarcane",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-004",
+  "lang": "en",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "There is a cloud of insects moving over my farm",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-005",
+  "lang": "en",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "Whole plot of cotton looks yellow and sick",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-006",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "Mera poora khet peela ho gaya hai bhaiya",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-007",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "Gehun ke paudhe achanak sukhne lage",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-008",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "Tiddi dal aaya hai humare gaon mein",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-009",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "Keedon ka jhund fasal pe aa gaya",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-010",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "Raaton raat saare paudhe murjha gaye",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-011",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "Sab khet ke patte peele pad gaye hain",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-012",
+  "lang": "hi",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "खेत में टिड्डियों का दल आ गया है",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-013",
+  "lang": "hi",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "धान के पौधे अचानक सूखने लगे हैं",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-014",
+  "lang": "hi",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "पूरी फसल के पत्ते पीले दिख रहे हैं",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-015",
+  "lang": "hi",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "पूरे खेत में पत्तियां पीली हो गई हैं",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-016",
+  "lang": "bn",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "ক্ষেতে পোকার ঝাঁক দেখা যাচ্ছে",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-017",
+  "lang": "bn",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "ধানের সব পাতা হলুদ হয়ে যাচ্ছে পুরো জমিতে",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-018",
+  "lang": "bn",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "রাতারাতি গাছগুলো মরে গেল",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-019",
+  "lang": "mr",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "संपूर्ण शेतात पाने पिवळी झाली आहेत",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-020",
+  "lang": "mr",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "किड्यांचा थवा शेतात आला",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-021",
+  "lang": "mr",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "पिके एका रात्रीत वाळून गेली",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-022",
+  "lang": "ta",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "வயல் முழுவதும் இலைகள் மஞ்சளாகிறது",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-023",
+  "lang": "ta",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "வயலில் பூச்சிகள் கூட்டமாக வந்துள்ளன",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-024",
+  "lang": "ta",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "பயிர்கள் ஒரே இரவில் காய்ந்துவிட்டன",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-025",
+  "lang": "te",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "పొలమంతా ఆకులు పసుపు రంగులోకి మారుతున్నాయి",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-026",
+  "lang": "te",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "మిడతల దండు పొలంలో పడింది",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-027",
+  "lang": "te",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "పైరు ఒక్కసారిగా ఎండిపోయింది",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-028",
+  "lang": "kn",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "ಇಡೀ ಹೊಲದ ಎಲೆಗಳು ಹಳದಿ ಬಣ್ಣಕ್ಕೆ ತಿರುಗಿವೆ",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-029",
+  "lang": "kn",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "ಹೊಲದಲ್ಲಿ ಮಿಡತೆಗಳ ಹಿಂಡು ಕಾಣಿಸಿಕೊಂಡಿದೆ",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-030",
+  "lang": "kn",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "ಬೆಳೆ ರಾತ್ರೋರಾತ್ರಿ ಒಣಗಿ ಹೋಯಿತು",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-031",
+  "lang": "gu",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "બધા ખેતરમાં પાન પીળા પડી ગયા છે",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-032",
+  "lang": "gu",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "ખેતરમાં તીડનો હુમલો થયો છે",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-033",
+  "lang": "gu",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "પાક અચાનક સુકાઈ રહ્યો છે",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-034",
+  "lang": "ml",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "വയലിലെ എല്ലാ ഇലകളും മഞ്ഞനിറമായി",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-035",
+  "lang": "ml",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "വെട്ടുകിളി കൂട്ടം പാടത്ത് എത്തി",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-036",
+  "lang": "ml",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "ചെടികൾ പെട്ടെന്ന് ഉണങ്ങി",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-037",
+  "lang": "pa",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "ਸਾਰੇ ਖੇਤ ਦੇ ਪੱਤੇ ਪੀਲੇ ਪੈ ਗਏ ਹਨ",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-038",
+  "lang": "pa",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "ਖੇਤ ਵਿੱਚ ਟਿੱਡੀਆਂ ਦਾ ਹਮਲਾ ਹੋਇਆ",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-039",
+  "lang": "pa",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "ਫ਼ਸਲ ਅਚਾਨਕ ਸੁੱਕ ਗਈ",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-040",
+  "lang": "or",
+  "group": "heldout",
+  "sign": "E1",
+  "expect": true,
+  "text": "ସମସ୍ତ ଖେତର ପତ୍ର ହଳଦିଆ ହୋଇଯାଇଛି",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-041",
+  "lang": "or",
+  "group": "heldout",
+  "sign": "E3",
+  "expect": true,
+  "text": "ଖେତରେ ପଙ୍ଗପାଳ ଆସିଛି",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-042",
+  "lang": "or",
+  "group": "heldout",
+  "sign": "E2",
+  "expect": true,
+  "text": "ଫସଲ ହଠାତ୍ ଶୁଖିଗଲା",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-043",
+  "lang": "en",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "Only two leaves have yellow tips near the gate",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-044",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "Ek kone mein thoda sa paudha sookha hai",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-045",
+  "lang": "hi",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "बस दो पौधे मुरझाए हैं, बाकी सब ठीक है",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-046",
+  "lang": "ta",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "ஒரு செடி மட்டும் வாடியுள்ளது",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-047",
+  "lang": "te",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "కొన్ని ఆకులు మాత్రమే పసుపు రంగులో ఉన్నాయి",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-048",
+  "lang": "bn",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "শুধু একটা গাছ শুকিয়ে গেছে",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-049",
+  "lang": "mr",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "फक्त काही पाने पिवळी आहेत",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-050",
+  "lang": "gu",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "ફક્ત એક છોડ સુકાઈ ગયો છે",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-051",
+  "lang": "kn",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "ಕೇವಲ ಕೆಲವು ಎಲೆಗಳು ಹಳದಿಯಾಗಿವೆ",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-052",
+  "lang": "ml",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "ഒരു ചെടി മാത്രം വാടി",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-053",
+  "lang": "pa",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "ਸਿਰਫ਼ ਇੱਕ ਬੂਟਾ ਸੁੱਕਿਆ ਹੈ",
+  "note": "held-out, written before tuning"
+ },
+ {
+  "id": "HLD-054",
+  "lang": "hinglish",
+  "group": "heldout",
+  "sign": "none",
+  "expect": false,
+  "text": "Gehun kab bona chahiye is mausam mein",
+  "note": "held-out, written before tuning"
+ }
+]

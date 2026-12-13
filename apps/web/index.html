@@ -78,8 +78,11 @@
               <option value="gu-IN,en-IN">ગુજરાતી + EN</option>
               <option value="ml-IN,en-IN">മലയാളം + EN</option>
               <option value="pa-IN,en-IN">ਪੰਜਾਬੀ + EN</option>
+              <option value="or-IN" data-typed-only="true">ଓଡ଼ିଆ (type only)</option>
             </select>
           </label>
+
+          <button id="judge-toggle" type="button" class="fields-pill" aria-pressed="false" aria-controls="judge-panel" hidden>Judge view</button>
 
           <button id="tab-officer" hidden type="button" class="text-link">
             Officer view <span class="count-badge" id="officer-count">0</span>
@@ -504,5 +507,9 @@
       </div>
     </main>
 
+    <aside id="judge-panel" class="judge-panel" aria-label="Judge view" hidden>
+      <p class="judge-title">Judge view</p>
+      <div id="judge-body" class="judge-body"></div>
+    </aside>
   </body>
 </html>

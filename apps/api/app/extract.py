@@ -19,15 +19,6 @@ from app.normalize import (
     extract_sowing_date,
     normalize_transcript,
 )
-from app.templates import (
-    get_deflection_reply,
-    get_deny_all_reply,
-    get_didnt_hear_reply,
-    get_escalation_message,
-    get_greeting,
-    get_missing_field_question,
-    get_non_escalated_close,
-)
 from app.schemas import (
     AreaValue,
     CorrectionChange,
@@ -38,6 +29,15 @@ from app.schemas import (
     FieldReport,
     FieldValue,
     HistoryEntry,
+)
+from app.templates import (
+    get_deflection_reply,
+    get_deny_all_reply,
+    get_didnt_hear_reply,
+    get_escalation_message,
+    get_greeting,
+    get_missing_field_question,
+    get_non_escalated_close,
 )
 
 logger = logging.getLogger(__name__)
@@ -150,6 +150,8 @@ _SPECIFIC_SYMPTOM_CUES = tuple(
         r"holes?\b", "burn", "fudka", "फुदका", "tela", "तेला", "mahu", "aphid", "safed makkhi",
         "whitefly", "tungro", "dead heart", "white ear", r"gal(?:\b|na|ne|ta|te|ti|a\b|i\b)",
         r"गल(?!त)", r"rot(?!at)", "stunt",
+        # Odia (AI-written, needs native review): yellow, dry/wilt, insect, locust, burnt, spot
+        "ହଳଦ", "ଶୁଖ", "ପୋକ", "ପଙ୍ଗପାଳ", "ଜଳି", "ଦାଗ",
     )
 )
 _GENERIC_SYMPTOM_CUES = tuple(
