@@ -397,3 +397,7 @@
   .op-enter, .op-login.is-leaving, .od-summary.is-snap, .od-kpi.is-bump .od-kpi-value { animation: none !important; transition: none !important; }
   .op-card-body, .op-chev, .op-btn { transition: none !important; }
 }
+
+/* Reset demo: plain text button beside Log out, no box, no new colour. */
+.op-text-btn { min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.op-text-btn:disabled { opacity: 0.5; cursor: default; }

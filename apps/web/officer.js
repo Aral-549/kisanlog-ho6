@@ -188,7 +188,7 @@
     if (window.OfficerDashboard) window.OfficerDashboard.setLogs(reports, { clusters });
     renderQueue(reports, clusters);
     paintBadge(reports);
-    if (!reports.length && !autoSeeded && !seeding) { autoSeeded = true; void seedDemo(); }
+
     return true;
   }
   async function start() { if ((await load()) && !timer) timer = setInterval(load, 10000); }
@@ -313,7 +313,6 @@
   const seeded = new Set((() => { try { const a = JSON.parse(localStorage.getItem(SEEDED_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })());
   const saveSeeded = () => { try { localStorage.setItem(SEEDED_KEY, JSON.stringify([...seeded])); } catch { /* storage blocked */ } };
   let seeding = false;
-  let autoSeeded = false; // the empty-dashboard auto-seed runs once per page load
   function paintBadge(reports) {
     if (!seeding) { // a session can exist before its report does, so only prune between runs
       const live = new Set(reports.map((r) => r.sessionId));
@@ -344,14 +343,16 @@
     }
   }
   $("seed-demo-btn").addEventListener("click", () => void seedDemo());
+  // Reset is always shown (plain text button beside Log out); it clears every report on this server.
+  const resetBtn = $("reset-demo-btn");
+  resetBtn.addEventListener("click", async () => {
+    busy(resetBtn, null, true);
+    try { const r = await post("/api/reports/reset", {}); if (!r.ok) throw new Error(String(r.status)); simIdx = 0; seeded.clear(); saveSeeded(); await load(); toast("Demo reports cleared."); } catch { toast("Could not reset. Try again."); }
+    busy(resetBtn, null, false);
+  });
   if (DEMO) {
     $("demo-bar").hidden = false;
-    const resetBtn = $("reset-demo-btn"), simBtn = $("simulate-btn");
-    resetBtn.addEventListener("click", async () => {
-      busy(resetBtn, null, true);
-      try { const r = await post("/api/reports/reset", {}); if (!r.ok) throw new Error(String(r.status)); simIdx = 0; await load(); toast("Demo reports cleared."); } catch { toast("Could not reset. Try again."); }
-      busy(resetBtn, null, false);
-    });
+    const simBtn = $("simulate-btn");
     simBtn.addEventListener("click", async () => {
       busy(simBtn, "Listening…", true);
       const [block, turns] = SIM_QUEUE[simIdx % SIM_QUEUE.length]; simIdx += 1;
