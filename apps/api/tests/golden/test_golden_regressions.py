@@ -1585,3 +1585,26 @@ async def test_golden_case32_generic_answer_does_not_overwrite_real_symptom(tmp_
         mode="extract", last_asked_field="area_affected", lang="hi-IN",
     )
     assert "symptom" not in patch_res.changes
+
+def test_golden_case33_motion_layer_review_guards() -> None:
+    """Review work/adversarial-motion.md: dark-theme flash, no-JS-layer send, strip ownership."""
+    web_dir = REPO_ROOT / "apps" / "web"
+    styles_css = (web_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (web_dir / "app.js").read_text(encoding="utf-8")
+    flash = re.search(r"@keyframes fieldFlash\s*\{(.*?)\n\}", styles_css, flags=re.S)
+    assert flash is not None
+    assert "#FFFFFF" not in flash.group(1)  # must end on the theme surface, not hard white
+    assert "cmScript.onerror" in app_js  # text send must work if claude-motion.js fails
+    clear_fn = re.search(r"function clearDraftFarmerBubble\(\)\s*\{(.*?)\n  \}", app_js, flags=re.S)
+    assert clear_fn is not None and "!isRecording" in clear_fn.group(1)
+    assert "ClaudeMotion.greeting.show()" in app_js
+
+def test_golden_case34_no_third_party_brand_mark() -> None:
+    """2026-12-13: the motion layer drew Claude's orange starburst; KisanLog shows its own leaf mark."""
+    web_dir = REPO_ROOT / "apps" / "web"
+    index_html = (web_dir / "index.html").read_text(encoding="utf-8")
+    motion_css = (web_dir / "claude-motion.css").read_text(encoding="utf-8")
+    assert "data-cm-spark" not in index_html  # would inject the starburst SVG
+    assert "kl-mark" in index_html
+    assert "#D97757" not in motion_css.upper()
+    assert "217, 119, 87" not in motion_css

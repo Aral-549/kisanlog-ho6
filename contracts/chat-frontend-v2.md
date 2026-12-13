@@ -48,6 +48,22 @@ Hands off STT, dialog, escalation and TTS to `apps/api`.
 - Web fonts: CSP and offline rule forbid CDNs; font stacks name Fraunces / Plus Jakarta Sans first and fall back to system fonts.
 - Frozen golden values win over the redesign prompt: palette `#FAF7F0` / `#14452F` / `#C85A17` and 76px PTT stay.
 
+## Amendment 1 (2026-12-13): Claude-style motion layer (`newfeatures/ONE_SHOT_PROMPT.txt`)
+Adds `apps/web/claude-motion.css` and `apps/web/claude-motion.js` (copied unchanged). All IDs app.js reads stay, exactly once.
+
+| # | Input | Expected output |
+|---|---|---|
+| A1 | Load `#chat` | Greeting card (time-of-day + "kisan") above chat; composer pill with +, textarea, mic, voice button; no console/CSP error |
+| A2 | Type text | Textarea grows to 140px max; voice button swaps to send arrow; Enter sends, Shift+Enter new line |
+| A3 | First farmer bubble lands | Greeting fades and collapses; comes back after New report empties the chat |
+| A4 | Mic pressed | Pill becomes recording bar (x, dot, timer, 7 bars, stop); live words show in a strip above; strip fades and is removed when the farmer bubble lands |
+| A5 | x pressed while recording | Recording cancelled, nothing sent |
+| A6 | Live call | Starburst orb per state; at most 2 caption lines |
+| A7 | + pressed | Quick replies tray opens/closes |
+| A8 | Theme button | Toggles dark charcoal; saved in localStorage |
+
+Deviation: the frozen golden test allows exactly one `<script>` tag (`/app.js`), so app.js loads `/claude-motion.js` itself with a script element (same origin, CSP-safe). Server static routes and the service-worker list gain both files.
+
 ## Status
 - [x] Drafted
 - [ ] Reviewed by a human

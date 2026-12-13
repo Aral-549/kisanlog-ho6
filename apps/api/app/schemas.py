@@ -80,6 +80,8 @@ class FieldValue[T](BaseModel):
     confidence: float = 0.0
     sourceTurnId: str | None = None
     missing: bool = True
+    lowConfidence: bool = False
+    verifyReason: str | None = None
 
 
 class HistoryEntry(BaseModel):
@@ -111,6 +113,7 @@ class FieldReport(BaseModel):
     reportId: str
     sessionId: str
     farmerRef: str
+    block: str | None = None
     language: str = "hi-IN"
     crop: FieldValue[str] = Field(default_factory=FieldValue)
     sowing_date: FieldValue[DateValue] = Field(default_factory=FieldValue)
@@ -141,6 +144,8 @@ class VoiceTurn(BaseModel):
     detectedLanguage: str | None = None
     segments: list[VoiceSegmentRef] = Field(default_factory=list)
     intent: TurnIntent | None = None
+    snrDb: float | None = None
+    sttConfidence: float | None = None
     createdAt: str
 
 
@@ -197,6 +202,25 @@ class TextTurnRequest(BaseModel):
 class SessionResetRequest(BaseModel):
     sessionId: str | None = None
     lang: str = "hi-IN"
+    block: str | None = Field(default=None, pattern=r"^SYN-BLOCK-[A-C]$")
+
+
+class OutbreakCluster(BaseModel):
+    clusterId: str
+    block: str
+    symptomKey: str
+    farmerRefs: list[str]
+    reportIds: list[str]
+    firstAt: str
+    lastAt: str
+
+
+class CaseReceipt(BaseModel):
+    caseNo: str
+    text: str
+    replyId: str
+    lang: str
+    escalated: bool
 
 
 class LlmCallMetric(BaseModel):

@@ -1,0 +1,593 @@
+/*! claude-motion.css — KisanLog (kisanlog-ho6) calm Claude-style motion layer.
+   Load AFTER styles.css. Zero dependencies. Continuous motion uses transform/opacity only;
+   one-off height collapses use CSS Grid 0fr <-> 1fr. Honors prefers-reduced-motion. */
+
+/* ---------- 1. Tokens (light = KisanLog warm paper, default) ---------- */
+:root {
+  --cm-bg: var(--bg-page, #FAF7F0);
+  --cm-sheet: var(--bg-page, #FAF7F0);
+  --cm-surface: var(--bg-surface, #FFFFFF);
+  --cm-surface-2: var(--bg-subtle, #F1EDE4);
+  --cm-composer: #FFFFFF;
+  --cm-composer-border: var(--line-hairline, #E4DEC9);
+  --cm-composer-border-focus: var(--line-strong, #C9C0AB);
+  --cm-hairline: var(--line-hairline, #E4DEC9);
+  --cm-ink: var(--ink-primary, #181D1A);
+  --cm-ink-2: var(--ink-secondary, #4E5650);
+  --cm-ink-3: var(--ink-tertiary, #6B736D);
+  --cm-accent: var(--accent-forest, #14452F);
+  --cm-accent-soft: var(--accent-forest-soft, #E8F2EC);
+  --cm-rec: var(--voice-active, #1E7A4C);
+  --cm-rec-soft: rgba(30, 122, 76, 0.10);
+  --cm-spark: var(--accent-forest, #14452F);   /* KisanLog leaf mark, green */
+  --cm-ring: rgba(20, 69, 47, 0.35);
+  --cm-voice-bg: #181D1A;
+  --cm-voice-ink: #FAF7F0;
+  --cm-send-bg: var(--accent-forest, #14452F);
+  --cm-send-ink: #FFFFFF;
+  --cm-farmer-bubble: var(--accent-forest, #14452F);
+  --cm-transcript-bg: var(--bg-surface, #FFFFFF);
+  --cm-end: var(--alert-solid, #B91C1C);
+
+  --cm-serif: var(--font-display, "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif);
+  --cm-sans: var(--font-ui, "Plus Jakarta Sans", "Noto Sans Devanagari", "Nirmala UI", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+
+  --cm-ease: cubic-bezier(0.22, 1, 0.36, 1);      /* damped, calm */
+  --cm-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* tiny overshoot for presses/swaps */
+  --cm-fast: 160ms;
+  --cm-base: 240ms;
+  --cm-slow: 360ms;
+}
+
+/* ---------- Dark charcoal (Claude screenshot) ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* re-point KisanLog's own tokens so styles.css follows the theme too */
+  --bg-page: #141413;
+  --bg-surface: #1C1B19;
+  --bg-subtle: #262522;
+  --line-hairline: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --ink-primary: #F5F4EF;
+  --ink-secondary: #C2BFB5;
+  --ink-tertiary: #8E8B82;
+  --accent-forest: #2F6B4F;
+  --accent-forest-hover: #387A5B;
+  --accent-forest-soft: rgba(127, 184, 154, 0.14);
+  --voice-active: #3D9A6B;
+  --voice-ring: rgba(61, 154, 107, 0.28);
+
+  --cm-bg: #141413;
+  --cm-sheet: #1C1B19;
+  --cm-surface: #1C1B19;
+  --cm-surface-2: #262522;
+  --cm-composer: #232220;
+  --cm-composer-border: rgba(255, 255, 255, 0.08);
+  --cm-composer-border-focus: rgba(255, 255, 255, 0.18);
+  --cm-hairline: rgba(255, 255, 255, 0.08);
+  --cm-ink: #F5F4EF;
+  --cm-ink-2: #C2BFB5;
+  --cm-ink-3: #8E8B82;
+  --cm-accent: #7FB89A;
+  --cm-accent-soft: rgba(127, 184, 154, 0.14);
+  --cm-rec: #3D9A6B;
+  --cm-rec-soft: rgba(61, 154, 107, 0.14);
+  --cm-spark: #7FB89A;
+  --cm-ring: rgba(127, 184, 154, 0.5);
+  --cm-voice-bg: #F0EEE6;
+  --cm-voice-ink: #141413;
+  --cm-send-bg: #7FB89A;
+  --cm-send-ink: #141413;
+  --cm-farmer-bubble: #2A2925;
+  --cm-transcript-bg: #1F1E1C;
+  --cm-end: #C73A32;
+}
+
+:root[data-theme="dark"] body { background: var(--cm-bg); color: var(--cm-ink); }
+:root[data-theme="dark"] .bubble-farmer { background: var(--cm-farmer-bubble); color: var(--cm-ink); border: 1px solid var(--cm-hairline); }
+
+/* ---------- 2. Greeting (hero spark + serif) -> chat ---------- */
+.cm-greeting {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 420ms var(--cm-ease) 120ms;
+}
+.cm-greeting-inner {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 10vh 16px 28px;
+  transition: opacity var(--cm-base) ease, transform var(--cm-slow) var(--cm-ease);
+}
+.cm-greeting.is-leaving { grid-template-rows: 0fr; }
+.cm-greeting.is-leaving .cm-greeting-inner { opacity: 0; transform: translateY(-12px) scale(0.98); }
+.cm-greeting-spark {
+  width: 46px;
+  height: 46px;
+  color: var(--cm-spark);
+  animation: cm-spark-in 700ms var(--cm-ease) both;
+}
+.cm-greeting-title {
+  margin: 0;
+  font-family: var(--cm-serif);
+  font-weight: 400;
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--cm-ink);
+  animation: cm-rise 520ms var(--cm-ease) 80ms both;
+}
+.cm-greeting-title:lang(hi), .cm-greeting-title [lang="hi"] { line-height: 1.35; letter-spacing: 0; }
+.cm-greeting-sub {
+  margin: 0;
+  max-width: 30ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--cm-ink-2);
+  animation: cm-rise 520ms var(--cm-ease) 140ms both;
+}
+.cm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--cm-hairline);
+  border-radius: 999px;
+  background: var(--cm-surface);
+  color: var(--cm-ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+  animation: cm-rise 520ms var(--cm-ease) 200ms both;
+}
+@media (min-width: 768px) {
+  .cm-greeting-title { font-size: 38px; letter-spacing: -0.02em; }
+  .cm-greeting-spark { width: 54px; height: 54px; }
+}
+
+/* ---------- 3. Message + inline card entrance ---------- */
+.chat-messages > .msg-row,
+.cm-enter {
+  animation: cm-enter 300ms var(--cm-ease) both;
+}
+.cm-card {
+  border: 1px solid var(--cm-hairline);
+  border-radius: 16px;
+  background: var(--cm-surface);
+  padding: 14px 16px;
+}
+
+/* ---------- 4. Ephemeral live transcript (chat) ---------- */
+.cm-transcript {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms var(--cm-ease);
+}
+.cm-transcript.is-open { grid-template-rows: 1fr; }
+.cm-transcript-clip { min-height: 0; overflow: hidden; }
+.cm-transcript-card {
+  margin: 0 2px 8px;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--cm-hairline);
+  border-radius: 16px;
+  background: var(--cm-transcript-bg);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 220ms ease, transform 320ms var(--cm-ease);
+}
+.cm-transcript-card.is-in { opacity: 1; transform: none; }
+.cm-transcript-card.is-leaving { opacity: 0; transform: translateY(-6px); }
+.cm-transcript-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--cm-ink-3);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+.cm-transcript-text {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;   /* newest words stay visible; overflow clips at the top */
+  max-height: calc(1.6em * 3);
+  overflow: hidden;
+  color: var(--cm-ink);
+  font-size: 16px;
+  line-height: 1.6;
+  letter-spacing: -0.005em;
+}
+.cm-transcript-text:lang(hi) { line-height: 1.7; max-height: calc(1.7em * 3); letter-spacing: 0; }
+.cm-transcript-card.is-overflowing .cm-transcript-text {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.4em);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1.4em);
+}
+.cm-transcript-card.is-placeholder .cm-transcript-text { color: var(--cm-ink-3); }
+.cm-word-in { animation: cm-word 260ms ease-out both; }
+
+/* ---------- 5. Quick-action tray (opened by +) ---------- */
+.cm-tray {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 280ms var(--cm-ease), opacity 200ms ease;
+}
+.cm-tray[data-open="false"] { grid-template-rows: 0fr; opacity: 0; }
+.cm-tray-inner { min-height: 0; overflow: hidden; }
+.cm-tray-inner > .quick-actions { padding-bottom: 8px; }
+:root[data-theme="dark"] .chip { background: var(--cm-surface-2); border-color: var(--cm-hairline); color: var(--cm-ink); }
+
+/* ---------- 6. Composer pill ---------- */
+.composer-dock.cm-dock { border-top: 0; background: var(--cm-bg); }
+.composer-dock.cm-dock .dock-inner { padding: 0; border: 0; background: transparent; gap: 0; }
+
+.cm-composer,
+.cm-composer[hidden] {             /* [hidden] guard: the pill must never disappear */
+  display: grid !important;
+}
+.cm-composer {
+  position: relative;
+  grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  align-items: end;
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  background: var(--cm-composer);
+  border: 1px solid var(--cm-composer-border);
+  border-radius: 28px;
+  transition: border-radius var(--cm-base) var(--cm-ease), border-color 200ms ease;
+  font-family: var(--cm-sans);
+}
+.cm-composer.is-multiline { border-radius: 20px; }
+.cm-composer:focus-within { border-color: var(--cm-composer-border-focus); }
+.cm-composer.is-recording { border-color: var(--cm-rec); }
+
+.cm-btn {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cm-ink-2);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 220ms var(--cm-spring), background-color var(--cm-fast) ease, color var(--cm-fast) ease, opacity 180ms ease;
+}
+.cm-btn:hover { background: var(--cm-surface-2); }
+.cm-btn:active { transform: scale(0.92); }
+.cm-btn svg { display: block; pointer-events: none; }
+
+.cm-slot { display: grid; width: 44px; height: 44px; }
+.cm-slot > * {
+  grid-area: 1 / 1;
+  transition: opacity 180ms ease, transform 260ms var(--cm-spring), visibility 0s linear 0s, background-color var(--cm-fast) ease;
+}
+.cm-plus svg { transition: transform var(--cm-base) var(--cm-ease); }
+.cm-plus[aria-expanded="true"] svg { transform: rotate(45deg); }
+
+/* hidden-state helper used by every swap (visibility flips after the fade) */
+.cm-rec-cancel,
+.cm-send,
+.cm-composer.is-recording .cm-plus,
+.cm-composer.is-recording .cm-voice,
+.cm-composer.is-recording .cm-send,
+.cm-composer.has-text .cm-voice {
+  opacity: 0;
+  transform: scale(0.85);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 260ms var(--cm-spring), visibility 0s linear 260ms;
+}
+.cm-composer.is-recording .cm-rec-cancel,
+.cm-composer.has-text:not(.is-recording) .cm-send {
+  opacity: 1;
+  transform: scale(1);
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 180ms ease, transform 260ms var(--cm-spring), visibility 0s linear 0s;
+}
+
+.cm-field { position: relative; min-width: 0; min-height: 44px; }
+.cm-input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  max-height: 140px;
+  margin: 0;
+  padding: 10px 4px;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow-y: hidden;
+  background: transparent;
+  color: var(--cm-ink);
+  font: inherit;
+  font-size: 16px;            /* 16px = no zoom on Android/iOS focus */
+  line-height: 24px;
+  letter-spacing: -0.005em;
+  transition: height 200ms var(--cm-ease), opacity 160ms ease;
+  scrollbar-width: thin;
+}
+.cm-input:focus-visible { outline: none; }
+.cm-input::placeholder { color: var(--cm-ink-3); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-composer.is-recording .cm-input { opacity: 0; pointer-events: none; }
+
+.cm-mic { color: var(--cm-accent); background: var(--cm-accent-soft); }
+.cm-mic .cm-ico-stop { position: absolute; opacity: 0; transform: scale(0.6); transition: opacity 160ms ease, transform 240ms var(--cm-spring); }
+.cm-mic .cm-ico-mic { transition: opacity 160ms ease, transform 240ms var(--cm-spring); }
+.cm-composer.is-recording .cm-mic { background: var(--cm-rec); color: #FFFFFF; }
+.cm-composer.is-recording .cm-mic .cm-ico-mic { opacity: 0; transform: scale(0.6); }
+.cm-composer.is-recording .cm-mic .cm-ico-stop { opacity: 1; transform: scale(1); }
+.cm-mic { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cm-mic.starting { animation: cm-soft-blink 900ms ease-in-out infinite; }
+
+.cm-voice { background: var(--cm-voice-bg); color: var(--cm-voice-ink); }
+.cm-voice:hover { background: var(--cm-voice-bg); }
+.cm-voice-bars { display: inline-flex; align-items: center; gap: 2px; height: 16px; }
+.cm-voice-bars i { display: block; width: 2.5px; border-radius: 2px; background: currentColor; }
+.cm-voice-bars i:nth-child(1) { height: 6px; }
+.cm-voice-bars i:nth-child(2) { height: 12px; }
+.cm-voice-bars i:nth-child(3) { height: 16px; }
+.cm-voice-bars i:nth-child(4) { height: 10px; }
+.cm-voice-bars i:nth-child(5) { height: 6px; }
+.cm-send { background: var(--cm-send-bg); color: var(--cm-send-ink); }
+.cm-send:hover { background: var(--cm-send-bg); }
+
+/* recording bar (morphs in over the textarea; same height = no layout jump) */
+.cm-rec {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  opacity: 0;
+  transform: translateY(4px);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, transform var(--cm-base) var(--cm-ease), visibility 0s linear 240ms;
+}
+.cm-composer.is-recording .cm-rec {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition: opacity 200ms ease 60ms, transform var(--cm-base) var(--cm-ease) 60ms, visibility 0s linear 0s;
+}
+.cm-rec-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cm-rec);
+}
+.cm-composer.is-recording .cm-rec-dot,
+.cm-transcript-card .cm-rec-dot { animation: cm-dot 1400ms ease-in-out infinite; }
+.cm-rec-timer {
+  flex: none;
+  min-width: 2.6em;
+  color: var(--cm-ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cm-rec-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--cm-ink-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+@media (max-width: 380px) { .cm-rec-label { display: none; } }
+
+.cm-wave { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 24px; min-width: 0; }
+.cm-wave .wave-bar {
+  display: block;
+  width: 3px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--cm-rec);
+  transform: scaleY(0.18);
+  transform-origin: center;
+  transition: transform 90ms linear;
+  will-change: transform;
+}
+/* organic fallback when the analyser is silent (KisanLog app.js toggles .is-idle-fallback) */
+.cm-wave.is-idle-fallback .wave-bar { animation: cm-bar 1100ms ease-in-out infinite; }
+.cm-wave.is-idle-fallback .wave-bar:nth-child(2) { animation-duration: 900ms; animation-delay: -200ms; }
+.cm-wave.is-idle-fallback .wave-bar:nth-child(3) { animation-duration: 1300ms; animation-delay: -500ms; }
+.cm-wave.is-idle-fallback .wave-bar:nth-child(4) { animation-duration: 1000ms; animation-delay: -100ms; }
+.cm-wave.is-idle-fallback .wave-bar:nth-child(5) { animation-duration: 1200ms; animation-delay: -700ms; }
+.cm-wave.is-idle-fallback .wave-bar:nth-child(6) { animation-duration: 950ms; animation-delay: -300ms; }
+.cm-wave.is-idle-fallback .wave-bar:nth-child(7) { animation-duration: 1150ms; animation-delay: -600ms; }
+
+.cm-hint {
+  margin: 6px 0 0;
+  text-align: center;
+  color: var(--cm-ink-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ---------- 7. Starburst spark + call orb states ---------- */
+.cm-spark { display: block; width: 100%; height: 100%; color: var(--cm-spark); transform-origin: 50% 50%; }
+.kl-mark svg { display: block; width: 100%; height: 100%; }
+.cm-spark-svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 50%; }
+
+.orb.cm-orb, #call-orb.orb { width: 160px; height: 160px; }
+.orb.cm-orb .orb-core,
+#call-orb .orb-core {
+  display: grid;
+  place-items: center;
+  background: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;          /* app.js scales .orb-core inline with the mic level */
+  transition: transform 120ms linear;
+}
+.orb.cm-orb .orb-core > .cm-spark,
+#call-orb .orb-core > .cm-spark { width: 62%; height: 62%; transition: opacity 300ms ease, color 300ms ease; }
+.orb.cm-orb .orb-ring,
+#call-orb .orb-ring {
+  background: transparent !important;
+  border: 1.5px solid var(--cm-ring);
+  opacity: 0;
+  animation: none;
+  transition: transform 90ms linear, opacity 300ms ease;
+}
+
+/* idle: gentle breathe */
+.orb[data-state="idle"] .cm-spark { animation: cm-breathe 4200ms ease-in-out infinite; }
+/* listening: soft concentric ring + level reactivity (inline scale from JS) */
+.orb[data-state="listening"] .orb-ring-a { opacity: 0.55; }
+.orb[data-state="listening"] .orb-ring-b { animation: cm-ring 2400ms ease-out infinite !important; }
+.orb[data-state="listening"] .cm-spark { animation: cm-breathe 3000ms ease-in-out infinite; }
+/* thinking: smooth organic rotation + gentle ray pulse */
+.orb[data-state="thinking"] .cm-spark { animation: cm-ray-pulse 1300ms ease-in-out infinite; }
+.orb[data-state="thinking"] .cm-spark-svg { animation: cm-spin 7000ms linear infinite; }
+/* speaking: warm rhythmic pulse */
+.orb[data-state="speaking"] .cm-spark { animation: cm-speak 900ms var(--cm-ease) infinite; }
+.orb[data-state="speaking"] .cm-spark-svg { animation: cm-spin 22000ms linear infinite; }
+.orb[data-state="speaking"] .orb-ring { animation: cm-ring 1800ms ease-out infinite !important; }
+.orb[data-state="speaking"] .orb-ring-b { animation-delay: 900ms !important; }
+/* muted */
+.orb[data-state="muted"] .cm-spark { opacity: 0.35; color: var(--cm-ink-3); }
+
+/* ---------- 8. Call view ---------- */
+.view-call:not([hidden]) .call-wrap { animation: cm-fade 320ms ease both; }
+.view-call:not([hidden]) .call-center { animation: cm-rise 480ms var(--cm-ease) 60ms both; }
+.view-call:not([hidden]) .call-dock { animation: cm-rise 480ms var(--cm-ease) 140ms both; }
+.call-state { transition: color 200ms ease; }
+
+.cm-captions {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  height: 9.75rem;                /* fixed: the orb never jumps while words stream */
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 10px;
+  overflow: hidden;
+  text-align: center;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.5rem);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 2.5rem);
+}
+.cm-cap { flex: none; }
+.cm-cap-inner { transition: opacity 320ms ease, transform 420ms var(--cm-ease); transform-origin: 50% 100%; }
+.cm-cap-inner.is-entering { opacity: 0; transform: translateY(10px); }
+.cm-cap-inner.is-past { opacity: 0.38; transform: scale(0.94); }
+.cm-cap-inner.is-leaving { opacity: 0; transform: translateY(-14px) scale(0.94); }
+.cm-cap-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--cm-ink-3);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+.cm-cap-farmer .cm-cap-label { color: var(--cm-rec); }
+.cm-cap-text {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-height: calc(1.5em * 3);
+  overflow: hidden;
+  color: var(--cm-ink);
+  font-size: 19px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+.cm-cap-text:lang(hi) { line-height: 1.65; max-height: calc(1.65em * 3); letter-spacing: 0; }
+.cm-cap-farmer .cm-cap-text { color: var(--cm-ink-2); }
+@media (min-width: 768px) { .cm-cap-text { font-size: 21px; } }
+
+.call-btn { transition: transform 220ms var(--cm-spring), background-color var(--cm-fast) ease, color var(--cm-fast) ease; }
+.call-btn:active { transform: scale(0.95); }
+:root[data-theme="dark"] .call-btn:not(.call-end) { background: var(--cm-surface-2); border-color: var(--cm-hairline); color: var(--cm-ink); }
+:root[data-theme="dark"] .call-end { background: var(--cm-end); }
+
+/* ---------- 9. Optional 4-tab bottom nav ---------- */
+.cm-tabbar {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  margin: 8px auto 0;
+  padding: 4px;
+  max-width: 360px;
+}
+.cm-tab-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 4);
+  border-radius: 999px;
+  background: var(--cm-surface-2);
+  transform: translateX(calc(var(--cm-tab-i, 0) * 100%));
+  transition: transform var(--cm-slow) var(--cm-ease);
+}
+.cm-tab {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--cm-ink-3);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--cm-fast) ease, transform 220ms var(--cm-spring);
+}
+.cm-tab[aria-current="page"] { color: var(--cm-ink); }
+.cm-tab:active { transform: scale(0.94); }
+body.in-call .cm-tabbar { display: none; }
+
+/* ---------- 10. Keyframes ---------- */
+@keyframes cm-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes cm-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes cm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cm-word { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+@keyframes cm-spark-in { from { opacity: 0; transform: rotate(-30deg) scale(0.8); } to { opacity: 1; transform: none; } }
+@keyframes cm-breathe { 0%, 100% { transform: scale(0.97); } 50% { transform: scale(1.03); } }
+@keyframes cm-ray-pulse { 0%, 100% { transform: scale(0.93); } 50% { transform: scale(1.04); } }
+@keyframes cm-speak { 0%, 100% { transform: scale(1); } 35% { transform: scale(1.08); } }
+@keyframes cm-spin { to { transform: rotate(360deg); } }
+@keyframes cm-ring { 0% { transform: scale(0.92); opacity: 0.5; } 100% { transform: scale(1.38); opacity: 0; } }
+@keyframes cm-dot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.6); opacity: 0.45; } }
+@keyframes cm-bar { 0%, 100% { transform: scaleY(0.2); } 50% { transform: scaleY(0.85); } }
+@keyframes cm-soft-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* ---------- 11. Reduced motion: states change by colour/opacity only ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .cm-greeting, .cm-greeting *, .cm-transcript, .cm-transcript *, .cm-tray, .cm-composer, .cm-composer *,
+  .cm-captions *, .orb, .orb *, .chat-messages > .msg-row, .cm-enter, .cm-tabbar *, .view-call *, .call-btn {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+  .orb[data-state="thinking"] .cm-spark { opacity: 0.6; }
+  .orb[data-state="speaking"] .cm-spark { color: var(--cm-accent); }
+  .cm-wave.is-idle-fallback .wave-bar { transform: scaleY(0.45); }
+}

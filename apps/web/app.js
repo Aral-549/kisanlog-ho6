@@ -40,6 +40,12 @@
       logged: "Report saved.",
       listen: "Listen",
       noSpeech: "(No speech heard)",
+      savedOnPhone: "Saved on phone · Syncs when signal returns",
+      syncing: "Signal back · Syncing saved turns…",
+      synced: "Saved turns synced.",
+      voiceSaved: "Voice note saved on phone",
+      queueDropped: "A saved turn could not be sent and was removed.",
+      callNeedsSignal: "Live call needs signal. Use the mic button instead.",
       you: "You",
       callListening: "Listening…",
       callThinking: "Checking…",
@@ -68,6 +74,12 @@
       logged: "रिपोर्ट सेव हो गई।",
       listen: "सुनें",
       noSpeech: "(कोई आवाज़ नहीं सुनी)",
+      savedOnPhone: "फ़ोन में सेव · सिग्नल आने पर भेजा जाएगा",
+      syncing: "सिग्नल आ गया · सेव बातें भेजी जा रही हैं…",
+      synced: "सेव बातें भेज दी गईं।",
+      voiceSaved: "आवाज़ फ़ोन में सेव है",
+      queueDropped: "एक सेव बात भेजी नहीं जा सकी और हटा दी गई।",
+      callNeedsSignal: "लाइव कॉल के लिए सिग्नल चाहिए। माइक बटन से बोलें।",
       you: "आप",
       callListening: "सुन रहा है…",
       callThinking: "देख रहा है…",
@@ -195,6 +207,29 @@
   const elCallBackdrop = $("call-backdrop");
   const elCallFieldsGrid = $("call-fields-grid");
   const elCallReportCount = $("call-report-count");
+  const elBlockSelect = $("block-select");
+  const elBadSignalBtn = $("btn-bad-signal");
+  const elOfflinePill = $("offline-pill");
+  const elOfflinePillText = $("offline-pill-text");
+  const elClusterList = $("cluster-list");
+
+  // Field radar (contracts/field-radar.md): offline queue, block, receipt.
+  let simulateBadSignal = false;
+  let queueSyncing = false;
+  let receiptShownFor = null;
+  let offlineKey = null;
+  const offlineSessions = new Map();
+  const BLOCK_KEY = "kisanlog-block";
+  const SYMPTOM_KEY_LABELS = {
+    yellowing: "Yellowing leaves",
+    wilting: "Wilting or drying",
+    pests: "Pests or insects",
+    holes: "Holes in leaves",
+    spots: "Spots on leaves",
+    burn: "Burn or browning",
+    rot: "Rotting",
+  };
+  const signalDown = () => simulateBadSignal || navigator.onLine === false;
 
   const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const uiLang = () => (elLangSelect.value.startsWith("hi") ? "hi" : "en");
@@ -351,6 +386,8 @@
 
   // ---------- Chat bubbles ----------
   function clearDraftFarmerBubble() {
+    // An older turn finishing must not wipe the live strip of a newer recording.
+    if (window.ClaudeMotion && !isRecording) window.ClaudeMotion.transcript.commitAndDismiss({ delayMs: 150 });
     if (draftFarmerBubble && draftFarmerBubble.parentNode) {
       draftFarmerBubble.parentNode.removeChild(draftFarmerBubble);
     }
@@ -381,6 +418,10 @@
   }
 
   function showDraftFarmerBubble(text) {
+    if (window.ClaudeMotion) {
+      window.ClaudeMotion.transcript.pushInterim(text, { lang: speechLang() });
+      return;
+    }
     if (!draftFarmerBubble) {
       draftFarmerBubble = buildRow("farmer", text, "");
       draftFarmerBubble.classList.add("msg-draft");
@@ -418,6 +459,7 @@
       elChatMessages.appendChild(row);
     }
     scrollChatToBottom();
+    return row;
   }
 
   function createSpeakerIcon() {
@@ -743,6 +785,7 @@
     if (sessionState === "LOGGED") {
       setStatus(t("logged"));
       showSavedReport(session);
+      void showReceipt(session.sessionId);
     }
 
     scrollChatToBottom();
@@ -805,13 +848,64 @@
     return fv && !fv.missing && fv.display ? fv.display : "-";
   }
 
+  function symptomKeyLabel(key) {
+    if (SYMPTOM_KEY_LABELS[key]) return SYMPTOM_KEY_LABELS[key];
+    return key.startsWith("text:") ? `"${key.slice(5)}"` : key;
+  }
+
+  function shortTime(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "-";
+    return d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderClusters(clusters) {
+    elClusterList.innerHTML = "";
+    elClusterList.hidden = clusters.length === 0;
+    for (const c of clusters) {
+      const card = document.createElement("article");
+      card.className = "cluster-card";
+      const strip = document.createElement("p");
+      strip.className = "cluster-strip";
+      strip.textContent = "Block-level outbreak cluster";
+      const title = document.createElement("h2");
+      title.className = "cluster-title";
+      title.textContent = `${c.block} · ${symptomKeyLabel(c.symptomKey)}`;
+      const meta = document.createElement("p");
+      meta.className = "cluster-meta";
+      meta.textContent = `${c.farmerRefs.length} farmers within 48 h of each other · ${shortTime(c.firstAt)} to ${shortTime(c.lastAt)}`;
+      const who = document.createElement("p");
+      who.className = "cluster-farmers";
+      who.textContent = c.farmerRefs.join(", ");
+      const note = document.createElement("p");
+      note.className = "cluster-note";
+      note.textContent = "Each report may look mild alone. Review the block together.";
+      card.append(strip, title, meta, who, note);
+      elClusterList.appendChild(card);
+    }
+  }
+
+  function historyDiffs(rep) {
+    return (rep.history || [])
+      .filter((h) => h && h.old !== null && h.old !== undefined && h.old !== "" && String(h.old) !== String(h.new))
+      .map((h) => ({ label: FIELD_LABELS.get(h.field) || String(h.field), old: String(h.old), new: String(h.new) }));
+  }
+
   async function refreshOfficerLog() {
     return; // reports are only visible on the signed-in officer page
     let reports;
+    let clusters = [];
     try {
-      const resp = await fetch("/api/reports");
+      const [resp, cResp] = await Promise.all([
+        fetch("/api/reports"),
+        elViewOfficer.hidden ? Promise.resolve(null) : fetch("/api/clusters").catch(() => null),
+      ]);
       if (!resp.ok) return;
       reports = await resp.json();
+      if (cResp && cResp.ok) {
+        const c = await cResp.json();
+        if (Array.isArray(c)) clusters = c;
+      }
     } catch {
       return;
     }
@@ -827,6 +921,9 @@
     }));
     if (elViewOfficer.hidden) return;
 
+    renderClusters(clusters);
+    if (window.OfficerDashboard) window.OfficerDashboard.setLogs(reports, { clusters });
+    const inCluster = new Set(clusters.flatMap((c) => c.reportIds || []));
     elOfficerList.innerHTML = "";
     if (reports.length === 0) {
       const p = document.createElement("p");
@@ -838,19 +935,30 @@
     queueMicrotask(filterOfficerCards);
     for (const rep of reports) {
       const flagged = Boolean(rep.escalation && rep.escalation.flagged);
+      const clustered = inCluster.has(rep.reportId);
       const card = document.createElement("article");
       card.className = "officer-card";
       if (flagged) card.classList.add("flagged");
+      if (clustered) card.classList.add("clustered");
 
       const head = document.createElement("div");
       head.className = "officer-card-head";
       const name = document.createElement("span");
-      name.textContent = `${rep.farmerRef || "Farmer"} · ${fieldText(rep, "crop")}`;
+      name.textContent = `${rep.farmerRef || "Farmer"} · ${fieldText(rep, "crop")}${rep.block ? ` · ${rep.block}` : ""}`;
+      const tags = document.createElement("span");
+      tags.className = "officer-tags";
       const tag = document.createElement("span");
       tag.className = "status-tag";
       tag.textContent = flagged ? "Possible outbreak" : String(rep.status || "draft");
+      tags.appendChild(tag);
+      if (clustered) {
+        const ctag = document.createElement("span");
+        ctag.className = "status-tag cluster-tag";
+        ctag.textContent = "Block cluster";
+        tags.appendChild(ctag);
+      }
       head.appendChild(name);
-      head.appendChild(tag);
+      head.appendChild(tags);
       card.appendChild(head);
 
       const dl = document.createElement("dl");
@@ -868,6 +976,44 @@
       card.appendChild(dl);
 
       card.dataset.flagged = String(flagged);
+      // Fields to check first on the call-back: heard in noise or with low STT confidence.
+      const verify = FIELD_ORDER.filter(([key]) => rep[key] && !rep[key].missing && rep[key].lowConfidence);
+      if (verify.length > 0) {
+        const box = document.createElement("ul");
+        box.className = "officer-verify";
+        for (const [key, label] of verify) {
+          const li = document.createElement("li");
+          const vtag = document.createElement("span");
+          vtag.className = "verify-tag";
+          vtag.textContent = "Verify";
+          li.appendChild(vtag);
+          li.appendChild(document.createTextNode(` ${label}: ${rep[key].verifyReason || "check on call-back"}`));
+          box.appendChild(li);
+        }
+        card.appendChild(box);
+      }
+
+      // Voice corrections, kept as said (history is append-only on the server).
+      const diffs = historyDiffs(rep);
+      if (diffs.length > 0) {
+        const box = document.createElement("ul");
+        box.className = "officer-diffs";
+        box.setAttribute("aria-label", "Voice corrections");
+        for (const d of diffs) {
+          const li = document.createElement("li");
+          const lbl = document.createElement("span");
+          lbl.className = "diff-label";
+          lbl.textContent = `${d.label}: `;
+          const del = document.createElement("del");
+          del.textContent = d.old;
+          const ins = document.createElement("ins");
+          ins.textContent = d.new;
+          li.append(lbl, del, document.createTextNode(" → "), ins);
+          box.appendChild(li);
+        }
+        card.appendChild(box);
+      }
+
       const ruleStr = (rep.escalation?.matchedRules || [])
         .map((r) => `${r.ruleId} (${(r.sourceIds || []).join(", ")})`)
         .join(" · ");
@@ -900,7 +1046,7 @@
 
   // ---------- STT WebSocket ----------
   function flushPendingFrames(finalFlush = false) {
-    if ((!isRecording && !finalFlush) || turnMissedWsFrames) return;
+    if ((!isRecording && !finalFlush) || turnMissedWsFrames || signalDown()) return;
     if (!ws || !wsReady || ws.readyState !== WebSocket.OPEN) return;
     if (sentFrameCount > 0 && turnSocket !== ws) {
       // Part of this turn went to an older socket; the new one cannot rebuild it.
@@ -915,6 +1061,7 @@
   }
 
   function connectSttSocket(forceReconnect = false) {
+    if (simulateBadSignal) return;
     if (ws && !forceReconnect && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -953,7 +1100,7 @@
         wsReady = false;
         if (!isRecording) setStatus(t("ready"));
       } else if (msg.type === "partial") {
-        if (msg.text) showDraftFarmerBubble(msg.text);
+        if (window.ClaudeMotion || !isRecording) showDraftFarmerBubble(msg.text);
       } else if (msg.type === "turn_final") {
         if (pendingVoiceTurn && pendingVoiceTurn.socket === socket) pendingVoiceTurn.gotFinal = true;
         appendFarmerMessage(msg.text || t("noSpeech"), msg.sttPath || "stream", lastTurnDurationMs);
@@ -1046,6 +1193,10 @@
   let activeTurnId = null;
 
   async function sendRestClipFallback(pcmBytes, durationMs = 0, requestId = activeTurnId || crypto.randomUUID()) {
+    if (mustQueue()) {
+      await queueClip(pcmBytes, durationMs, requestId, sessionId);
+      return;
+    }
     const reqEpoch = sessionEpoch;
     setStatus(t("uploading"));
     showDraftFarmerBubble(t("uploading"));
@@ -1079,9 +1230,27 @@
       if (sessionState !== "LOGGED" && !isRecording) setStatus(t("ready"));
     } catch {
       if (reqEpoch !== sessionEpoch) return;
-      clearDraftFarmerBubble();
-      setStatus(t("offline"));
+      // Network dropped: keep the clip on the phone under the same requestId.
+      await queueClip(pcmBytes, durationMs, requestId, fd.get("sessionId") || null);
     }
+  }
+
+  async function queueClip(pcmBytes, durationMs, requestId, sid) {
+    clearDraftFarmerBubble();
+    const row = appendFarmerMessage(t("voiceSaved"), "saved on phone", durationMs);
+    row.classList.add("is-queued");
+    await enqueueTurn(
+      {
+        id: requestId,
+        kind: "clip",
+        sessionId: sid,
+        sttLang: elLangSelect.value,
+        lang: speechLang(),
+        pcm: pcmBytes.buffer.slice(pcmBytes.byteOffset, pcmBytes.byteOffset + pcmBytes.byteLength),
+        durationMs: Math.round(durationMs),
+      },
+      row,
+    );
   }
 
   // ---------- Capture ----------
@@ -1238,7 +1407,7 @@
     updateSaveButton();
     setStatus(t("pttStarting"));
 
-    if (!ws || ws.readyState !== WebSocket.OPEN) connectSttSocket();
+    if (!signalDown() && (!ws || ws.readyState !== WebSocket.OPEN)) connectSttSocket();
     // Armed now, so a hung permission prompt or slow mic cannot record forever.
     autoStopTimer = setTimeout(() => {
       void stopRecording();
@@ -1353,9 +1522,18 @@
       return;
     }
 
+    if (mustQueue()) {
+      // No signal (real or simulated): keep the whole clip on the phone.
+      if (socketOk && sentFrameCount > 0) ws.send(JSON.stringify({ type: "cancel" }));
+      const pcm = mergeInt16Buffers(turnPcmChunks);
+      turnPcmChunks = [];
+      await queueClip(pcm, elapsedMs, crypto.randomUUID(), sessionId);
+      return;
+    }
+
     if (!turnMissedWsFrames && socketOk && turnSocket === ws && sentFrameCount === turnPcmChunks.length) {
       setStatus(t("processing"));
-      if (draftFarmerBubble) showDraftFarmerBubble(t("processing"));
+      if (window.ClaudeMotion || draftFarmerBubble) showDraftFarmerBubble(t("processing"));
       activeTurnId = crypto.randomUUID();
       ws.send(JSON.stringify({ type: "end_turn", requestId: activeTurnId }));
       startPendingVoiceTurn(turnPcmChunks, elapsedMs);
@@ -1365,23 +1543,410 @@
     }
   }
 
+  // ---------- Offline field queue (IndexedDB, memory fallback) ----------
+  const QUEUE_DB = "kisanlog-queue";
+  const QUEUE_STORE = "turns";
+  let queueDbPromise = null;
+  let queueSeq = 0;
+  let queuedCount = 0;
+  const memQueue = new Map();
+  const queuedRows = new Map();
+
+  function openQueueDb() {
+    if (queueDbPromise) return queueDbPromise;
+    queueDbPromise = new Promise((resolve) => {
+      if (!("indexedDB" in window)) {
+        resolve(null);
+        return;
+      }
+      let req;
+      try {
+        req = indexedDB.open(QUEUE_DB, 1);
+      } catch {
+        resolve(null);
+        return;
+      }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(QUEUE_STORE)) db.createObjectStore(QUEUE_STORE, { keyPath: "id" });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    });
+    return queueDbPromise;
+  }
+
+  function idbRun(db, mode, fn) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(QUEUE_STORE, mode);
+      const req = fn(tx.objectStore(QUEUE_STORE));
+      tx.oncomplete = () => resolve(req ? req.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  async function queueAll() {
+    const byId = new Map(memQueue);
+    const db = await openQueueDb();
+    if (db) {
+      try {
+        for (const it of await idbRun(db, "readonly", (s) => s.getAll())) byId.set(it.id, it);
+      } catch {
+        // Private mode or quota: memory copy only
+      }
+    }
+    const items = [...byId.values()].sort((a, b) => a.seq - b.seq);
+    queuedCount = items.length;
+    return items;
+  }
+
+  async function queuePut(item) {
+    queueSeq += 1;
+    item.seq = Date.now() * 1000 + (queueSeq % 1000);
+    queuedCount += 1;
+    const db = await openQueueDb();
+    if (db) {
+      try {
+        await idbRun(db, "readwrite", (s) => s.put(item));
+        return;
+      } catch {
+        // Fall through to memory
+      }
+    }
+    memQueue.set(item.id, item);
+  }
+
+  async function queueDelete(id) {
+    memQueue.delete(id);
+    const db = await openQueueDb();
+    if (db) {
+      try {
+        await idbRun(db, "readwrite", (s) => s.delete(id));
+      } catch {
+        // Already gone
+      }
+    }
+  }
+
+  async function refreshOfflinePill() {
+    const n = (await queueAll()).length;
+    const down = signalDown();
+    elOfflinePill.hidden = n === 0 && !down && !queueSyncing;
+    elOfflinePill.classList.toggle("is-syncing", queueSyncing);
+    if (queueSyncing) elOfflinePillText.textContent = t("syncing");
+    else if (n > 0) elOfflinePillText.textContent = `${t("savedOnPhone")} (${n})`;
+    else elOfflinePillText.textContent = t("savedOnPhone");
+  }
+
+  async function enqueueTurn(item, row) {
+    if (!item.sessionId) {
+      item.offlineKey = item.offlineKey || currentOfflineKey();
+      item.block = item.block || elBlockSelect.value;
+    }
+    if (row) queuedRows.set(item.id, row);
+    await queuePut(item);
+    setStatus(t("savedOnPhone"));
+    await refreshOfflinePill();
+    // Signal may already be back (a fetch failed on a flaky link); try at once.
+    if (!signalDown()) void syncQueue();
+  }
+
+  const mustQueue = () => signalDown() || queueSyncing || queuedCount > 0;
+
+  // Each report started without signal gets its own key, so two offline farmers never share a session.
+  function currentOfflineKey() {
+    if (sessionId) return null;
+    if (!offlineKey) offlineKey = crypto.randomUUID();
+    return offlineKey;
+  }
+
+  async function sessionForOfflineKey(item) {
+    const key = item.offlineKey || "legacy";
+    if (offlineSessions.has(key)) return offlineSessions.get(key);
+    try {
+      const resp = await fetch("/api/session/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lang: item.lang || speechLang(), block: item.block || elBlockSelect.value }),
+      });
+      if (!resp.ok) return null;
+      const session = await resp.json();
+      if (!session || !session.sessionId || !session.report) return null;
+      offlineSessions.set(key, session.sessionId);
+      if (!sessionId && item.offlineKey && item.offlineKey === offlineKey) {
+        // The report on screen: adopt its new server session.
+        offlineKey = null;
+        renderSession(session, { suppressInitialGreeting: true });
+        connectSttSocket(true);
+      }
+      return session.sessionId;
+    } catch {
+      return null;
+    }
+  }
+
+  async function sendQueuedItem(item) {
+    let resp;
+    try {
+      if (item.kind === "clip") {
+        const fd = new FormData();
+        fd.append("audio_file", new Blob([item.pcm], { type: "application/octet-stream" }), "clip.pcm");
+        fd.append("lang", item.sttLang || "hi-IN,en-IN");
+        fd.append("isRawPcm", "true");
+        fd.append("sessionId", item.sessionId);
+        fd.append("requestId", item.id);
+        resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
+      } else {
+        resp = await fetch("/api/turn-text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: item.sessionId, requestId: item.id, text: item.text, lang: item.lang }),
+        });
+      }
+    } catch {
+      return { result: "retry" };
+    }
+    if (resp.ok) {
+      try {
+        return { result: "ok", data: await resp.json() };
+      } catch {
+        return { result: "retry" };
+      }
+    }
+    // 5xx and 429 may pass; keep the turn. Other errors will never succeed.
+    if (resp.status >= 500 || resp.status === 429) return { result: "retry" };
+    return { result: "drop" };
+  }
+
+  function markRowSynced(row, transcript) {
+    if (!row) return;
+    const meta = row.querySelector(".msg-meta");
+    if (meta) meta.textContent = meta.textContent.replace("saved on phone", "synced");
+    if (transcript !== undefined) {
+      const bubble = row.querySelector(".bubble");
+      if (bubble) bubble.textContent = transcript || t("noSpeech");
+    }
+    row.classList.remove("is-queued");
+  }
+
+  async function syncQueue() {
+    if (queueSyncing || signalDown()) return;
+    let items = await queueAll();
+    if (items.length === 0) {
+      await refreshOfflinePill();
+      return;
+    }
+    queueSyncing = true;
+    await refreshOfflinePill();
+    setStatus(t("syncing"));
+    let lastView = null;
+    let dropped = false;
+    let stopped = false;
+    try {
+      while (!signalDown()) {
+        items = await queueAll();
+        if (items.length === 0) break;
+        const item = items[0];
+        if (!item.sessionId) {
+          const sid = await sessionForOfflineKey(item);
+          if (!sid) {
+            stopped = true;
+            break;
+          }
+          item.sessionId = sid;
+        }
+        const res = await sendQueuedItem(item);
+        if (res.result === "retry") {
+          stopped = true;
+          break;
+        }
+        await queueDelete(item.id);
+        const row = queuedRows.get(item.id);
+        queuedRows.delete(item.id);
+        if (res.result === "drop") {
+          dropped = true;
+          if (row) row.classList.add("is-dropped");
+          continue;
+        }
+        const view = item.kind === "clip" ? res.data.state : res.data;
+        markRowSynced(row, item.kind === "clip" ? res.data.turn_final?.text : undefined);
+        if (view && view.sessionId === sessionId) {
+          renderSession(view);
+          lastView = view;
+        }
+      }
+    } finally {
+      queueSyncing = false;
+    }
+    await refreshOfflinePill();
+    if (dropped) setStatus(t("queueDropped"));
+    else if (stopped) setStatus(signalDown() ? t("savedOnPhone") : t("offline"));
+    else if (sessionState !== "LOGGED") setStatus(t("synced"));
+    if (lastView && !stopped) autoPlayReply(lastView.reply, lastView.sessionId);
+  }
+
+  function setBadSignal(on) {
+    simulateBadSignal = on;
+    elBadSignalBtn.setAttribute("aria-pressed", String(on));
+    elBadSignalBtn.textContent = on ? "Bad signal on · tap to restore" : "Simulate bad signal";
+    document.body.classList.toggle("signal-down", signalDown());
+    if (on) {
+      if (ws) {
+        try {
+          ws.close();
+        } catch {
+          // Ignore
+        }
+      }
+      setStatus(t("savedOnPhone"));
+      void refreshOfflinePill();
+    } else {
+      onSignalBack();
+    }
+  }
+
+  function onSignalBack() {
+    document.body.classList.toggle("signal-down", signalDown());
+    if (signalDown()) return;
+    void (async () => {
+      if (!sessionId && queuedCount === 0) {
+        await startNewReport();
+      } else {
+        // With no session yet, a socket would make a stray server session; sync adopts one first.
+        if (sessionId) connectSttSocket(true);
+        await syncQueue();
+        if (!sessionId && queuedCount === 0) await startNewReport();
+      }
+      await refreshOfflinePill();
+    })();
+  }
+
+  // ---------- Field receipt (shown once the report is logged) ----------
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Older browser or no permission: textarea fallback
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+
+  async function showReceipt(sid) {
+    if (!sid || receiptShownFor === sid) return;
+    receiptShownFor = sid;
+    const reqEpoch = sessionEpoch;
+    let rc;
+    try {
+      const resp = await fetch(`/api/receipt/${encodeURIComponent(sid)}`);
+      if (!resp.ok) throw new Error(String(resp.status));
+      rc = await resp.json();
+    } catch {
+      receiptShownFor = null;
+      return;
+    }
+    if (reqEpoch !== sessionEpoch || sid !== sessionId || !rc || !rc.text) return;
+
+    const card = document.createElement("article");
+    card.className = "receipt-card";
+    if (rc.escalated) card.classList.add("is-escalated");
+    card.setAttribute("aria-label", "Field receipt");
+
+    const head = document.createElement("header");
+    head.className = "receipt-head";
+    const kicker = document.createElement("span");
+    kicker.className = "receipt-kicker";
+    kicker.textContent = "Field receipt";
+    const caseEl = document.createElement("span");
+    caseEl.className = "receipt-case";
+    caseEl.textContent = `#${rc.caseNo}`;
+    const tag = document.createElement("span");
+    tag.className = "status-tag";
+    tag.textContent = rc.escalated ? "Escalated" : "Logged";
+    head.append(kicker, caseEl, tag);
+
+    const body = document.createElement("p");
+    body.className = "receipt-text";
+    if ((rc.lang || "").startsWith("hi")) body.setAttribute("lang", "hi");
+    body.textContent = rc.text;
+
+    const actions = document.createElement("div");
+    actions.className = "receipt-actions";
+    const playBtn = document.createElement("button");
+    playBtn.type = "button";
+    playBtn.className = "btn btn-primary btn-small";
+    playBtn.appendChild(createSpeakerIcon());
+    playBtn.appendChild(document.createTextNode(" Play audio summary"));
+    playBtn.addEventListener("click", () => {
+      unlockMobileAudio();
+      void playReplyTts({ replyId: rc.replyId, text: rc.text, lang: rc.lang }, sid);
+    });
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "btn btn-secondary btn-small";
+    copyBtn.textContent = "Copy for WhatsApp/SMS";
+    copyBtn.addEventListener("click", async () => {
+      const ok = await copyText(rc.text);
+      copyBtn.textContent = ok ? "Copied" : "Copy failed";
+      setTimeout(() => {
+        copyBtn.textContent = "Copy for WhatsApp/SMS";
+      }, 2000);
+    });
+    actions.append(playBtn, copyBtn);
+    card.append(head, body, actions);
+
+    const row = document.createElement("div");
+    row.className = "msg-row msg-assistant msg-receipt";
+    row.appendChild(card);
+    elChatMessages.appendChild(row);
+    scrollChatToBottom();
+  }
+
   // ---------- Text turns ----------
   async function sendTextTurn(text) {
     const trimmed = text.trim();
     if (!trimmed || isSendingTurn || isRecording || pendingVoiceTurn) return;
+    if (mustQueue()) {
+      const row = appendFarmerMessage(trimmed, "saved on phone");
+      row.classList.add("is-queued");
+      void enqueueTurn(
+        { id: crypto.randomUUID(), kind: "text", sessionId, lang: speechLang(), text: trimmed.slice(0, 1000) },
+        row,
+      );
+      return;
+    }
     const reqEpoch = sessionEpoch;
+    const requestId = crypto.randomUUID();
+    let farmerRow = null;
     isSendingTurn = true;
     updateSaveButton();
     unlockMobileAudio();
     setStatus(t("thinking"));
-    appendFarmerMessage(trimmed, "text");
+    farmerRow = appendFarmerMessage(trimmed, "text");
     showThinkingBubble();
+    const turnSessionId = sessionId;
 
     try {
       const resp = await fetch("/api/turn-text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, requestId: crypto.randomUUID(), text: trimmed.slice(0, 1000), lang: speechLang() }),
+        body: JSON.stringify({ sessionId: turnSessionId, requestId, text: trimmed.slice(0, 1000), lang: speechLang() }),
       });
       if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
@@ -1398,7 +1963,17 @@
     } catch {
       if (reqEpoch === sessionEpoch) {
         clearThinkingBubble();
-        setStatus(t("offline"));
+        // Network dropped mid-send: keep the turn on the phone with the same requestId,
+        // so the server answers once even if the first try did arrive.
+        if (farmerRow) {
+          farmerRow.classList.add("is-queued");
+          const meta = farmerRow.querySelector(".msg-meta");
+          if (meta) meta.textContent = `saved on phone · ${formatTimeNow()}`;
+        }
+        void enqueueTurn(
+          { id: requestId, kind: "text", sessionId: turnSessionId, lang: speechLang(), text: trimmed.slice(0, 1000) },
+          farmerRow,
+        );
       }
     } finally {
       if (reqEpoch === sessionEpoch) {
@@ -1418,13 +1993,34 @@
     clearThinkingBubble();
     clearDraftFarmerBubble();
     updateSaveButton();
+    if (signalDown()) {
+      // Start an offline report: the server session is made when signal returns.
+      sessionId = null;
+      offlineKey = crypto.randomUUID();
+      sessionState = "IDLE";
+      lastReply = null;
+      prevFieldValues = {};
+      wasEscalated = false;
+      renderedReplyIds.clear();
+      elChatMessages.innerHTML = "";
+      elFieldsGrid.innerHTML = "";
+      elReportCount.textContent = "0";
+      elLedgerSummary.textContent = "0/6 fields";
+      elFarmerRef.textContent = "—";
+      renderEscalation(null);
+      if (window.ClaudeMotion) window.ClaudeMotion.greeting.show();
+      updateSaveButton();
+      setStatus(t("savedOnPhone"));
+      void refreshOfflinePill();
+      return;
+    }
     setStatus(t("connecting"));
     let session = null;
     try {
       const resp = await fetch("/api/session/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lang: speechLang() }),
+        body: JSON.stringify({ lang: speechLang(), block: elBlockSelect.value }),
       });
       if (resp.ok) session = await resp.json();
     } catch {
@@ -1433,10 +2029,14 @@
     if (reqEpoch !== sessionEpoch) return;
     if (!session || !session.report || !session.sessionId) {
       // Offline, server error, or a captive portal answering with HTML.
+      // Later turns queue under a fresh offline key, not the previous farmer's session.
+      sessionId = null;
+      offlineKey = crypto.randomUUID();
       setStatus(t("offline"));
       return;
     }
     {
+      offlineKey = null;
       lastReply = null;
       prevFieldValues = {};
       wasEscalated = false;
@@ -1444,6 +2044,7 @@
       clearDraftFarmerBubble();
       clearThinkingBubble();
       elChatMessages.innerHTML = "";
+      if (window.ClaudeMotion) window.ClaudeMotion.greeting.show();
       renderSession(session);
       setStatus(t("ready"));
       connectSttSocket(true);
@@ -1498,6 +2099,10 @@
   }
 
   function setCallCaption(text, { farmer = false, lang = "" } = {}) {
+    if (window.ClaudeMotion) {
+      window.ClaudeMotion.captions.push(text || "", { speaker: farmer ? "farmer" : "assistant", lang });
+      return;
+    }
     elCallCaption.textContent = text || "";
     elCallCaption.classList.toggle("is-farmer", farmer);
     if (lang && lang.startsWith("hi")) elCallCaption.setAttribute("lang", "hi");
@@ -1608,6 +2213,7 @@
 
     const text = payload && payload.turn_final ? String(payload.turn_final.text || "").trim() : "";
     if (!payload || !text) {
+      setCallCaption(""); // drop the farmer's "…" placeholder line first
       setCallCaption(payload ? t("callRetry") : t("offline"));
       setCallState(callMuted ? "muted" : "listening");
       return;
@@ -1672,6 +2278,10 @@
 
   async function startCall() {
     if (callActive || isRecording || isSendingTurn || pendingVoiceTurn) return;
+    if (mustQueue()) {
+      setStatus(t("callNeedsSignal"));
+      return;
+    }
     unlockMobileAudio();
     primeCaptureCtxInGesture();
     stopPlayback();
@@ -1785,6 +2395,9 @@
 
   // ---------- Event wiring ----------
   // One button: hold >= 350 ms then release = hold-to-talk; quick tap = latch on, tap again to send.
+  const cmCancel = document.getElementById("cm-rec-cancel");
+  if (cmCancel) cmCancel.addEventListener("click", () => cancelRecording());
+
   elPttBtn.addEventListener("pointerdown", (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
@@ -1971,6 +2584,63 @@
     const seen = new IntersectionObserver((entries) => entries.forEach((en) => en.target.classList.toggle("in-view", en.isIntersecting)), { threshold: 0.12 });
     document.querySelectorAll(".landing-section").forEach((el) => { el.classList.add("reveal"); seen.observe(el); });
   }
+
+  // Motion layer. Loaded from here because the page keeps exactly one <script> tag
+  // (frozen golden test). Same origin, so the CSP allows it; app.js works without it.
+  const cmScript = document.createElement("script");
+  cmScript.src = "/claude-motion.js";
+  cmScript.async = false;
+  // Without the motion layer the send arrow stays hidden and Enter adds a newline;
+  // keep text sending working on our own.
+  cmScript.onerror = () => {
+    elTextForm.classList.add("has-text");
+    elTextInput.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      if (typeof elTextForm.requestSubmit === "function") elTextForm.requestSubmit();
+      else $("send-text-btn").click();
+    });
+  };
+  document.head.appendChild(cmScript);
+
+  // Officer dashboard (same one-<script>-tag rule). Once loaded, feed it the current queue.
+  const odScript = document.createElement("script");
+  odScript.src = "/officer-dashboard.js";
+  odScript.async = false;
+  odScript.onload = () => {
+    if (!elViewOfficer.hidden) void refreshOfficerLog();
+  };
+  document.head.appendChild(odScript);
+
+  // Field radar wiring: synthetic block, bad-signal demo toggle, offline sync.
+  try {
+    const savedBlock = localStorage.getItem(BLOCK_KEY);
+    if (savedBlock && [...elBlockSelect.options].some((o) => o.value === savedBlock)) elBlockSelect.value = savedBlock;
+  } catch {
+    // Storage blocked: default block
+  }
+  elBlockSelect.addEventListener("change", () => {
+    try {
+      localStorage.setItem(BLOCK_KEY, elBlockSelect.value);
+    } catch {
+      // Storage blocked
+    }
+    void startNewReport();
+  });
+  elBadSignalBtn.addEventListener("click", () => setBadSignal(!simulateBadSignal));
+  window.addEventListener("online", onSignalBack);
+  window.addEventListener("offline", () => {
+    document.body.classList.add("signal-down");
+    setStatus(t("savedOnPhone"));
+    void refreshOfflinePill();
+  });
+  // A flaky link can drop requests while navigator.onLine stays true; retry now and then.
+  setInterval(() => {
+    if (queuedCount > 0 && !queueSyncing && !signalDown()) void syncQueue();
+  }, 15000);
+  void refreshOfflinePill().then(() => {
+    if (queuedCount > 0 && !signalDown()) void syncQueue();
+  });
 
   registerServiceWorker();
   applyCopy();

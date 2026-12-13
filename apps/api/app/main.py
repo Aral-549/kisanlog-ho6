@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import time
@@ -9,21 +10,36 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    status,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
+from app.audio_quality import pcm16_snr_db
+from app.cluster import find_clusters
 from app.config import Settings, get_settings
 from app.dialog import DialogManager
-from app.officer import officer_auth
 from app.gnani_tts import GnaniTtsQueue, TtsUnavailableError
 from app.guardrail import check_outgoing_text
 from app.llm import LlmGateway
+from app.officer import officer_auth
 from app.schemas import (
+    CaseReceipt,
     FieldReport,
     HealthResponse,
     MetricsResponse,
+    OutbreakCluster,
     SessionResetRequest,
     SessionView,
     TextTurnRequest,
@@ -183,6 +199,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def list_reports() -> list[FieldReport]:
         return store.list_reports()
 
+    @app.get("/api/clusters", response_model=list[OutbreakCluster])
+    async def list_clusters() -> list[OutbreakCluster]:
+        return find_clusters(store.list_reports(limit=500))
+
+    @app.get("/api/receipt/{session_id}", response_model=CaseReceipt)
+    async def case_receipt(session_id: str) -> CaseReceipt:
+        sess = dialog.sessions.get(session_id)
+        if not sess:
+            raise HTTPException(status_code=404, detail="Session expired; start a new report")
+        if sess.state != "LOGGED":
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "NOT_LOGGED", "message": "Confirm the report before a receipt"},
+            )
+        return dialog.build_receipt(sess)
+
     @app.post("/api/reports/reset", dependencies=officer_only)
     async def reset_reports() -> dict[str, bool]:
         store.clear_all()
@@ -191,7 +223,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/session/reset", response_model=SessionView)
     async def reset_session(body: SessionResetRequest | None = None) -> SessionView:
         req = body or SessionResetRequest()
-        sess = dialog.create_session(lang=req.lang)
+        sess = dialog.create_session(lang=req.lang, block=req.block)
         return dialog.initial_view(sess)
 
     @app.get("/api/session/{session_id}", response_model=SessionView)
@@ -253,6 +285,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ) from exc
 
         speech_lang = reply_language(detected, lang)
+        snr_db = await asyncio.to_thread(pcm16_snr_db, raw) if isRawPcm else None
         view = await dialog.process_turn(
             session_id=sessionId,
             request_id=requestId,
@@ -262,6 +295,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             detected_language=detected,
             # Raw clips are 16 kHz mono PCM16, so length is exact; WAV length is left at 0.
             audio_ms=int(len(raw) / 2 / 16000 * 1000) if isRawPcm else 0,
+            snr_db=snr_db,
         )
         return {
             "turn_final": {
@@ -352,6 +386,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
         "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
         "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+        "/claude-motion.css": ("claude-motion.css", "text/css; charset=utf-8"),
+        "/claude-motion.js": ("claude-motion.js", "application/javascript; charset=utf-8"),
+        "/officer-dashboard.css": ("officer-dashboard.css", "text/css; charset=utf-8"),
+        "/officer-dashboard.js": ("officer-dashboard.js", "application/javascript; charset=utf-8"),
     }
 
     for route_path, (fname, media_type) in static_files.items():
