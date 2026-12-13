@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -45,6 +46,27 @@ _NUMBER_WORDS: dict[str, float] = {
     "dhai": 2.5, "ढाई": 2.5,
 }
 
+_NUMBER_WORDS.update({
+    # Bengali
+    "এক": 1, "দুই": 2, "তিন": 3, "চার": 4, "পাঁচ": 5, "ছয়": 6, "সাত": 7, "আট": 8, "নয়": 9, "দশ": 10, "আড়াই": 2.5, "দেড়": 1.5,
+    # Marathi (Hindi forms already above)
+    "दोन": 2, "पाच": 5, "सहा": 6, "नऊ": 9, "दहा": 10, "अडीच": 2.5, "दीड": 1.5,
+    # Tamil
+    "ஒன்று": 1, "ஒரு": 1, "இரண்டு": 2, "மூன்று": 3, "நான்கு": 4, "ஐந்து": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9, "பத்து": 10,
+    # Telugu
+    "ఒకటి": 1, "ఒక": 1, "అయిదు": 5, "రెండు": 2, "మూడు": 3, "నాలుగు": 4, "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8, "తొమ్మిది": 9, "పది": 10,
+    # Kannada
+    "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5, "ಆರು": 6, "ಏಳು": 7, "ಎಂಟು": 8, "ಒಂಬತ್ತು": 9, "ಹತ್ತು": 10,
+    # Gujarati
+    "એક": 1, "બે": 2, "ત્રણ": 3, "ચાર": 4, "પાંચ": 5, "છ": 6, "સાત": 7, "આઠ": 8, "નવ": 9, "દસ": 10, "અઢી": 2.5, "દોઢ": 1.5,
+    # Malayalam
+    "ഒന്ന്": 1, "ഒരു": 1, "രണ്ട്": 2, "മൂന്ന്": 3, "നാല്": 4, "അഞ്ച്": 5, "ആറ്": 6, "ഏഴ്": 7, "എട്ട്": 8, "ഒൻപത്": 9, "പത്ത്": 10,
+    # Punjabi
+    "ਇੱਕ": 1, "ਦੋ": 2, "ਤਿੰਨ": 3, "ਚਾਰ": 4, "ਪੰਜ": 5, "ਛੇ": 6, "ਸੱਤ": 7, "ਅੱਠ": 8, "ਨੌਂ": 9, "ਦਸ": 10, "ਢਾਈ": 2.5, "ਡੇਢ": 1.5,
+    # Odia
+    "ଏକ": 1, "ଦୁଇ": 2, "ତିନି": 3, "ଚାରି": 4, "ପାଞ୍ଚ": 5, "ଛଅ": 6, "ସାତ": 7, "ଆଠ": 8, "ନଅ": 9, "ଦଶ": 10,
+})
+
 _MONTHS: dict[str, int] = {
     "january": 1, "jan": 1, "जनवरी": 1,
     "february": 2, "feb": 2, "फरवरी": 2,
@@ -76,7 +98,10 @@ _EK_CORNER_FOLLOWERS = frozenset({"kone", "कोने", "corner"})
 
 def normalize_digits_and_numbers(text: str) -> str:
     """Normalize Devanagari digits and common Hindi/Hinglish number words."""
-    out = text.translate(_DEVANAGARI_DIGITS)
+    # every Indic-script digit (Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Devanagari) -> ASCII
+    out = "".join(
+        str(unicodedata.decimal(c)) if (not c.isascii() and c.isdecimal()) else c for c in text
+    )
     out = re.sub(r"(?i)\btwenty[\s-]+five\b", "25", out)
 
     # Handle "sade <word/digit>" => X + 0.5
@@ -162,6 +187,15 @@ def _is_negated_scope_phrase(low: str, phrase: str) -> bool:
     return False
 
 
+
+def _unit_regex(units: dict[str, str]) -> str:
+    """Alternation of unit words; ASCII units need a word boundary, Indic units allow inflected suffixes."""
+    parts = []
+    for u in sorted(units.keys(), key=len, reverse=True):
+        parts.append(re.escape(u) + ("" if not u.isascii() else r"(?!\w)"))
+    return "|".join(parts)
+
+
 def extract_area(norm_text: str) -> tuple[AreaValue | None, str | None]:
     units: dict[str, str] = load_lexicon()["area_units"]
     low = norm_text.lower()
@@ -196,8 +230,8 @@ def extract_area(norm_text: str) -> tuple[AreaValue | None, str | None]:
             scope_words.append(phrase)
             share = sc if share is None else max(share, sc)
 
-    unit_pat = "|".join(re.escape(u) for u in sorted(units.keys(), key=len, reverse=True))
-    m = re.search(rf"(\d+(?:\.\d+)?)\s*({unit_pat})(?!\w)", low)
+    unit_pat = _unit_regex(units)
+    m = re.search(rf"(\d+(?:\.\d+)?)\s*({unit_pat})", low)
     if m:
         amt = float(m.group(1))
         raw_unit = m.group(2)
@@ -244,11 +278,11 @@ def extract_area(norm_text: str) -> tuple[AreaValue | None, str | None]:
 def extract_duration(norm_text: str) -> tuple[DurationValue | None, str | None]:
     units: dict[str, str] = load_lexicon()["duration_units"]
     low = norm_text.lower()
-    unit_pat = "|".join(re.escape(u) for u in sorted(units.keys(), key=len, reverse=True))
+    unit_pat = _unit_regex(units)
     has_sowing_verb = bool(
         re.search(r"(?:boya|bowai|buwai|planted|sowed|sowing|बुवाई|बोया)", low)
     )
-    matches = list(re.finditer(rf"(\d+(?:\.\d+)?)\s*({unit_pat})(?!\w)", low))
+    matches = list(re.finditer(rf"(\d+(?:\.\d+)?)\s*({unit_pat})", low))
     for m in matches:
         after = low[m.end() :]
         is_sowing_offset = bool(
@@ -270,6 +304,51 @@ def extract_duration(norm_text: str) -> tuple[DurationValue | None, str | None]:
         return DurationValue(amount=1, unit="day", approx=True), "aaj subah"
 
     return None, None
+
+
+# Approximate (month, day) of the most recent festival occurrence; used only as a coarse sowing anchor
+# and always stored with precision="relative". Lunar-calendar festivals move every year (2026 values).
+_FESTIVALS: dict[str, tuple[int, int]] = {
+    "diwali": (11, 8), "divali": (11, 8), "deepawali": (11, 8), "दीवाली": (11, 8), "deepavali": (11, 8), "दिवाली": (11, 8), "दीपावली": (11, 8), "दिवाळी": (11, 8),
+    "दीपावळी": (11, 8), "તીવાળી": (11, 8), "દિવાળી": (11, 8), "தீபாவளி": (11, 8), "దీపావళి": (11, 8),
+    "ದೀಪಾವಳಿ": (11, 8), "ദീപാവലി": (11, 8), "ਦੀਵਾਲੀ": (11, 8), "দীপাবলি": (11, 8), "ଦୀପାବଳି": (11, 8),
+    "dussehra": (10, 20), "dasara": (10, 20), "दशहरा": (10, 20), "ਦੁਸਹਿਰਾ": (10, 20),
+    "holi": (3, 4), "होली": (3, 4), "ਹੋਲੀ": (3, 4),
+    "sankranti": (1, 14), "संक्रांति": (1, 14), "సంక్రాంతి": (1, 14), "pongal": (1, 14), "पोंगल": (1, 14), "பொங்கல்": (1, 14),
+    "onam": (8, 26), "ओणम": (8, 26), "ഓണം": (8, 26),
+    "rakhi": (8, 28), "raksha bandhan": (8, 28), "राखी": (8, 28),
+    "ganesh chaturthi": (9, 14), "गणेश चतुर्थी": (9, 14),
+    "baisakhi": (4, 14), "वैशाखी": (4, 14), "ਵਿਸਾਖੀ": (4, 14),
+    "ugadi": (3, 19), "उगादी": (3, 19), "ఉగాది": (3, 19), "ಯುಗಾದಿ": (3, 19), "gudi padwa": (3, 19), "गुढीपाडवा": (3, 19),
+}
+_SOW_ROOTS = (
+    "boya", "boyi", "boi ", "bowai", "buwai", "bua ", "sow", "plant", "ropai", "बुवाई", "बोया", "बोई", "रोपाई", "पेरणी",
+    "বপন", "রোপণ", "বুনে", "விதை", "நட்ட", "நடவு", "విత్త", "నాటు", "నాటిన", "ಬಿತ್ತ", "ನಾಟಿ",
+    "વાવ", "વાવણી", "വിത", "നട്ട", "നടീൽ", "ਬੀਜ", "ਬਿਜਾਈ", "ବୁଣ", "ରୋପଣ", "पेर",
+)
+
+
+def _festival_sowing_date(low: str, ref: date) -> tuple[DateValue | None, str | None]:
+    if not any(r in low for r in _SOW_ROOTS):
+        return None, None
+    for name in sorted(_FESTIVALS, key=len, reverse=True):
+        hit = re.search(rf"(?<!\w){re.escape(name)}" if name.isascii() else re.escape(name), low)
+        if not hit:
+            continue
+        month, day = _FESTIVALS[name]
+        year = ref.year if (month, day) <= (ref.month, ref.day) else ref.year - 1
+        return DateValue(iso=date(year, month, day).isoformat(), precision="relative"), hit.group(0)
+    return None, None
+
+
+def _last_period_sowing_date(low: str, ref: date) -> tuple[DateValue | None, str | None]:
+    if not any(r in low for r in _SOW_ROOTS):
+        return None, None
+    m = re.search(r"(?<!\w)(?:pichhle|pichle|pichhla|last|पिछले|पिछला)\s+(mahine|mahina|month|hafte|hafta|week|महीने|महीना|हफ्ते|हफ्ता)", low)
+    if not m:
+        return None, None
+    days = 30 if m.group(1).startswith(("mah", "mon", "मह")) else 7
+    return DateValue(iso=(ref - timedelta(days=days)).isoformat(), precision="relative"), m.group(0)
 
 
 def extract_sowing_date(norm_text: str, today: date | None = None) -> tuple[DateValue | None, str | None]:
@@ -323,4 +402,7 @@ def extract_sowing_date(norm_text: str, today: date | None = None) -> tuple[Date
         year = ref.year if month_num <= ref.month else ref.year - 1
         return DateValue(iso=f"{year:04d}-{month_num:02d}-01", precision="month"), m3.group(1)
 
-    return None, None
+    fest, fest_raw = _festival_sowing_date(low, ref)
+    if fest:
+        return fest, fest_raw
+    return _last_period_sowing_date(low, ref)

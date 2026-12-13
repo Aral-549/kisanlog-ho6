@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from app.audio_quality import verify_reason
 from app.config import Settings
+from app.corrections import apply_pending_number, detect_clarification
 from app.escalation import build_escalation_decision, load_escalation_rules
 from app.extract import apply_patch, extract_turn_patch, is_grounded, strip_bot_echo
 from app.guardrail import check_outgoing_text, is_treatment_request
@@ -19,7 +20,6 @@ from app.llm import LlmGateway
 from app.normalize import normalize_transcript
 from app.schemas import (
     AreaValue,
-    CaseReceipt,
     DialogState,
     FieldName,
     FieldReport,
@@ -30,9 +30,10 @@ from app.schemas import (
     VoiceSegmentRef,
     VoiceTurn,
 )
+from app.shaky import shaky_fields
 from app.store import ReportStore
 from app.templates import (
-    get_case_receipt,
+    get_correction_reply,
     get_deflection_reply,
     get_delta_readback,
     get_deny_all_reply,
@@ -42,6 +43,7 @@ from app.templates import (
     get_greeting,
     get_missing_field_question,
     get_non_escalated_close,
+    get_shaky_note,
 )
 
 logger = logging.getLogger(__name__)
@@ -65,14 +67,6 @@ def _utc_now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _mark_verify(report: FieldReport, changed_fields: list[FieldName], reason: str | None) -> None:
-    """Flag fields filled from a noisy or low-confidence turn (field-radar R9-R10)."""
-    for name in changed_fields:
-        fv: FieldValue = getattr(report, name)
-        fv.lowConfidence = reason is not None
-        fv.verifyReason = reason
-
-
 @dataclass
 class ActiveSession:
     session_id: str
@@ -82,6 +76,7 @@ class ActiveSession:
     turns: list[VoiceTurn] = field(default_factory=list)
     questions_asked: int = 0
     last_asked_field: FieldName | None = None
+    pending_number: str | None = None  # bare number awaiting 'area or duration?' answer
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     completed_requests: dict[str, SessionView] = field(default_factory=dict)
     replies: dict[str, tuple[str, str]] = field(default_factory=dict)  # replyId -> (text, lang)
@@ -95,25 +90,19 @@ class DialogManager:
         self.store = store
         self.llm = llm
         self.sessions: dict[str, ActiveSession] = {}
-        self._farmer_seq = store.max_farmer_seq()
+        self._farmer_seq = 0
 
     def _next_farmer_ref(self) -> str:
         self._farmer_seq += 1
         return f"SYN-FARMER-{self._farmer_seq:03d}"
 
-    def create_session(
-        self,
-        session_id: str | None = None,
-        lang: str = "hi-IN",
-        block: str | None = None,
-    ) -> ActiveSession:
+    def create_session(self, session_id: str | None = None, lang: str = "hi-IN") -> ActiveSession:
         sid = session_id or f"sess-{uuid.uuid4().hex[:10]}"
         now = _utc_now()
         report = FieldReport(
             reportId=f"rep-{uuid.uuid4().hex[:10]}",
             sessionId=sid,
             farmerRef=self._next_farmer_ref(),
-            block=block,
             language=lang,
             status="draft",
             createdAt=now,
@@ -152,6 +141,15 @@ class DialogManager:
             guardrailBlocked=blocked,
             guardrailRule=rule,
         )
+
+    def _readback(self, sess: ActiveSession) -> str:
+        note = get_shaky_note(sess.report, shaky_fields(sess.report), sess.lang)
+        return f"{note} {get_full_readback(sess.report, sess.lang)}".strip()
+
+    def _readback_delta(self, sess: ActiveSession, changed: list[FieldName]) -> str:
+        shaky = [f for f in shaky_fields(sess.report) if f in changed]
+        note = get_shaky_note(sess.report, shaky, sess.lang)
+        return f"{note} {get_delta_readback(sess.report, changed, sess.lang)}".strip()
 
     def initial_view(self, sess: ActiveSession) -> SessionView:
         reply = self._build_reply(sess, get_greeting(sess.lang))
@@ -278,36 +276,17 @@ class DialogManager:
                 return sess.completed_requests[request_id].model_copy(deep=True)
             if sess.state == "LOGGED":
                 return self.snapshot(sess)
+            started = time.perf_counter()
             view = await self._process_turn(**kwargs)
+            view.processingMs = round((time.perf_counter() - started) * 1000)
             if request_id:
                 sess.completed_requests[request_id] = view.model_copy(deep=True)
                 if len(sess.completed_requests) > 100:
                     del sess.completed_requests[next(iter(sess.completed_requests))]
             return view
 
-    def build_receipt(self, sess: ActiveSession) -> CaseReceipt:
-        """Guarded case receipt for a logged report; its reply id plays through /api/tts."""
-        digits = re.sub(r"\D", "", sess.report.farmerRef) or "000"
-        case_no = f"KL-{digits.lstrip('0').zfill(3)}"
-        escalated = bool(sess.report.escalation.escalate)
-        reply = self._build_reply(sess, get_case_receipt(sess.report, case_no, escalated, sess.lang))
-        logger.info(
-            "pipeline_stage=receipt session=%s case=%s escalated=%s blocked=%s",
-            sess.session_id,
-            case_no,
-            escalated,
-            reply.guardrailBlocked,
-        )
-        return CaseReceipt(
-            caseNo=case_no,
-            text=reply.text,
-            replyId=reply.replyId,
-            lang=reply.lang,
-            escalated=escalated,
-        )
-
     def snapshot(self, sess: ActiveSession) -> SessionView:
-        text = get_full_readback(sess.report, sess.lang)
+        text = self._readback(sess)
         return SessionView(sessionId=sess.session_id, state=sess.state,
                            report=sess.report, reply=self._build_reply(sess, text))
 
@@ -321,8 +300,6 @@ class DialogManager:
         audio_ms: int = 0,
         detected_language: str | None = None,
         segments: list[VoiceSegmentRef] | None = None,
-        snr_db: float | None = None,
-        stt_confidence: float | None = None,
     ) -> SessionView:
         sess = self.get_or_create(session_id, lang=lang)
         clean_raw = transcript_raw.strip()
@@ -357,27 +334,31 @@ class DialogManager:
             transcriptNormalized=norm_text,
             detectedLanguage=detected_language or lang,
             segments=segments or [VoiceSegmentRef(segmentId=f"{turn_id}-1", text=clean_raw)],
-            snrDb=snr_db if stt_path != "text" else None,
-            sttConfidence=stt_confidence if stt_path != "text" else None,
             createdAt=_utc_now(),
-        )
-        turn_verify = verify_reason(turn.snrDb, turn.sttConfidence)
-        logger.info(
-            "pipeline_stage=audio_quality session=%s turn=%s snr_db=%s stt_conf=%s verify=%s",
-            sess.session_id,
-            turn_id,
-            turn.snrDb,
-            turn.sttConfidence,
-            bool(turn_verify),
         )
         sess.turns.append(turn)
 
         mode = "correct" if sess.state in {"READBACK", "CONFIRMING", "ESCALATED"} else "extract"
+        # Answer to an earlier "area or duration?" question: re-attach the number the farmer gave.
+        pending_number, sess.pending_number = sess.pending_number, None
+        extract_input = clean_raw
+        if pending_number:
+            av = sess.report.area_affected.value
+            dv = sess.report.since_when.value
+            extract_input = (
+                apply_pending_number(
+                    norm_text,
+                    pending_number,
+                    getattr(av, "unit", None),
+                    getattr(dv, "unit", None),
+                )
+                or clean_raw
+            )
         patch = await extract_turn_patch(
             llm=self.llm,
             session_id=sess.session_id,
             report=sess.report,
-            transcript_raw=clean_raw,
+            transcript_raw=extract_input,
             mode=mode,
             last_asked_field=sess.last_asked_field,
             lang=sess.lang,
@@ -395,7 +376,6 @@ class DialogManager:
         # Handle treatment deflection immediately (still preserving any extracted fields & synced state)
         if patch.intent == "ask_treatment" or is_treatment_request(norm_text):
             changed_fields = apply_patch(sess.report, patch, turn_id, lang=sess.lang)
-            _mark_verify(sess.report, changed_fields, turn_verify)
             await self._run_escalation(sess, denies_outbreak=patch.deniesOutbreakSign)
             if sess.report.escalation.escalate:
                 sess.state = "ESCALATED"
@@ -427,7 +407,6 @@ class DialogManager:
             )
 
         changed_fields = apply_patch(sess.report, patch, turn_id, lang=sess.lang)
-        _mark_verify(sess.report, changed_fields, turn_verify)
 
         if patch.deniesOutbreakSign:
             if (
@@ -473,6 +452,17 @@ class DialogManager:
         escalated_now = sess.report.escalation.escalate
         reply_parts: list[str] = []
 
+        clar = None
+        if not changed_fields and patch.intent not in {"confirm", "repeat", "deny_all", "ask_treatment"}:
+            clar = detect_clarification(norm_text)
+            if clar is not None:
+                has_area = not sess.report.area_affected.missing
+                has_dur = not sess.report.since_when.missing
+                if clar.field is not None and getattr(sess.report, clar.field).missing:
+                    clar = None  # nothing recorded yet, so nothing to correct; collect normally
+                elif clar.field is None and not (has_area or has_dur):
+                    clar = None
+
         if patch.intent == "confirm" and sess.state in {"READBACK", "CONFIRMING", "ESCALATED"}:
             sess.state = "LOGGED"
             sess.report.status = "logged"
@@ -485,13 +475,20 @@ class DialogManager:
             reply_parts.append(get_deny_all_reply(sess.lang))
         elif patch.intent == "repeat":
             sess.state = "CONFIRMING"
-            reply_parts.append(get_full_readback(sess.report, sess.lang))
+            reply_parts.append(self._readback(sess))
+        elif clar is not None:
+            if escalated_now:
+                sess.state = "ESCALATED"
+                reply_parts.append(get_escalation_message(sess.lang))
+            reply_parts.append(get_correction_reply(clar.kind, clar.field, sess.lang))
+            sess.last_asked_field = clar.field
+            sess.pending_number = clar.number if clar.kind == "which" else None
         elif mode == "correct" and changed_fields:
             sess.state = "ESCALATED" if escalated_now else "CONFIRMING"
             sess.report.status = "readback"
             if escalated_now:
                 reply_parts.append(get_escalation_message(sess.lang))
-            reply_parts.append(get_delta_readback(sess.report, changed_fields, sess.lang))
+            reply_parts.append(self._readback_delta(sess, changed_fields))
         else:
             missing = self._missing_fields(sess.report)
             if escalated_now:
@@ -508,7 +505,7 @@ class DialogManager:
                 sess.state = "ESCALATED" if escalated_now else "CONFIRMING"
                 sess.report.status = "readback"
                 sess.last_asked_field = None
-                reply_parts.append(get_full_readback(sess.report, sess.lang))
+                reply_parts.append(self._readback(sess))
 
         self.store.save_turn(turn)
         self.store.save_report(sess.report)

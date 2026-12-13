@@ -6,7 +6,8 @@ const base = process.env.KISANLOG_URL || 'http://127.0.0.1:8000';
 const scenario = 'Paddy, sowing date 1 November 2026, tillering stage, yellow leaves, affected area 2 acres, symptoms since 2 weeks.';
 const results = [];
 let browser;
-async function check(name, run) { await run(); results.push(name); console.log(`PASS ${name}`); }
+const failures = [];
+async function check(name, run) { try { await run(); results.push(name); console.log(`PASS ${name}`); } catch (e) { failures.push(name); console.log(`FAIL ${name}: ${String(e.message).split('\n').slice(0,4).join(' | ').slice(0,240)}`); } }
 async function setup({width = 1440, motion = 'no-preference', mic = 'denied', voice = false, ttsFailure = false} = {}) {
  const context = await browser.newContext({ viewport: {width, height:900}, reducedMotion:motion, serviceWorkers:'block' });
  const page = await context.newPage(); const errors = []; const api = [];
@@ -42,6 +43,8 @@ async function setup({width = 1440, motion = 'no-preference', mic = 'denied', vo
  await page.goto(base); await page.waitForFunction(()=>document.querySelectorAll('#demo-fields > div').length===6);
  return {context,page,errors,api};
 }
+// Page load legitimately resets the session and lists saved reports; nothing else (no turn/stt/tts) may be called.
+const unexpectedApi = (calls) => calls.filter(u => !/\/api\/(session\/reset|reports)(\?|$)/.test(u));
 async function noOverflow(page) { assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), 'horizontal overflow'); }
 async function start(page) { await page.click('#btn-hero-call'); await page.waitForFunction(()=>!document.querySelector('#call-start').disabled); await page.click('#call-start'); }
 (async()=>{
@@ -49,7 +52,7 @@ async function start(page) { await page.click('#btn-hero-call'); await page.wait
  fs.mkdirSync('work/browser-results',{recursive:true});
  for(const width of [1440,390,360]) await check(`landing ${width}px; local example isolation; keyboard`,async()=>{
    const {context,page,errors,api}=await setup({width});
-   assert.equal(api.length,0);await noOverflow(page);
+   assert.deepEqual(unexpectedApi(api),[]);await noOverflow(page);
    assert.equal(await page.evaluate(()=>window.testAudio.requests),0);
    await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.className),'skip-link');
    await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>document.activeElement.id),'main-content');
@@ -58,7 +61,7 @@ async function start(page) { await page.click('#btn-hero-call'); await page.wait
    assert.match(await page.locator('#demo-fields').innerText(),/5 acres/);
    await page.click('#demo-next');await page.click('#demo-next');
    assert.match(await page.locator('#demo-instruction').innerText(),/No report was saved/);
-   assert.equal(api.length,0);assert.deepEqual(errors,[]);
+   assert.deepEqual(unexpectedApi(api),[]);assert.deepEqual(errors,[]);
    await page.click('#btn-hero-call');assert.equal(await page.locator('#call-state').innerText(),'Ready');
    assert.equal(await page.evaluate(()=>window.testAudio.requests),0);
    assert.equal(await page.locator('#call-time').innerText(),'0:00');
@@ -161,7 +164,8 @@ async function start(page) { await page.click('#btn-hero-call'); await page.wait
    await page.click('#call-end');
    await context.close();
  });
- console.log(`${results.length} browser checks passed.`);
- fs.writeFileSync('work/browser-results/results.json',JSON.stringify(results,null,2));
+ console.log(`${results.length} browser checks passed, ${failures.length} failed.`);
+ fs.writeFileSync('work/browser-results/results.json',JSON.stringify({passed:results,failed:failures},null,2));
+ if (failures.length) process.exitCode = 1;
  await browser.close();
 })().catch(async e=>{console.error(e);await browser?.close();process.exitCode=1;});

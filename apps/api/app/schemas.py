@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 FieldName = Literal[
     "crop",
@@ -21,6 +21,7 @@ AreaUnit = Literal[
     "bigha",
     "decimal",
     "guntha",
+    "katha",
     "percent",
     "fraction",
     "unknown",
@@ -80,8 +81,6 @@ class FieldValue[T](BaseModel):
     confidence: float = 0.0
     sourceTurnId: str | None = None
     missing: bool = True
-    lowConfidence: bool = False
-    verifyReason: str | None = None
 
 
 class HistoryEntry(BaseModel):
@@ -113,7 +112,6 @@ class FieldReport(BaseModel):
     reportId: str
     sessionId: str
     farmerRef: str
-    block: str | None = None
     language: str = "hi-IN"
     crop: FieldValue[str] = Field(default_factory=FieldValue)
     sowing_date: FieldValue[DateValue] = Field(default_factory=FieldValue)
@@ -144,8 +142,6 @@ class VoiceTurn(BaseModel):
     detectedLanguage: str | None = None
     segments: list[VoiceSegmentRef] = Field(default_factory=list)
     intent: TurnIntent | None = None
-    snrDb: float | None = None
-    sttConfidence: float | None = None
     createdAt: str
 
 
@@ -179,6 +175,15 @@ class SessionView(BaseModel):
     changedFields: list[FieldName] = Field(default_factory=list)
     lastAskedField: FieldName | None = None
     questionsAsked: int = 0
+    processingMs: int = 0  # server time for this turn (extract + escalation + reply); judge view
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def shakyFields(self) -> list[FieldName]:
+        """Doubtful values the read-back asked the farmer to double-check (UI highlights them)."""
+        from app.shaky import shaky_fields
+
+        return shaky_fields(self.report)
 
 
 class SyntheticFarmer(BaseModel):
@@ -202,25 +207,6 @@ class TextTurnRequest(BaseModel):
 class SessionResetRequest(BaseModel):
     sessionId: str | None = None
     lang: str = "hi-IN"
-    block: str | None = Field(default=None, pattern=r"^SYN-BLOCK-[A-C]$")
-
-
-class OutbreakCluster(BaseModel):
-    clusterId: str
-    block: str
-    symptomKey: str
-    farmerRefs: list[str]
-    reportIds: list[str]
-    firstAt: str
-    lastAt: str
-
-
-class CaseReceipt(BaseModel):
-    caseNo: str
-    text: str
-    replyId: str
-    lang: str
-    escalated: bool
 
 
 class LlmCallMetric(BaseModel):
