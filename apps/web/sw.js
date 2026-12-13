@@ -1,4 +1,4 @@
-const CACHE_NAME = "kisanlog-shell-v21";
+const CACHE_NAME = "kisanlog-shell-v22";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
