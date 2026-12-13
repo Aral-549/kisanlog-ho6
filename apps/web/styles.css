@@ -2115,6 +2115,8 @@ body.in-call .topbar {
   font-weight: 700;
 }
 
+.officer-head-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
 /* Officer view is wider so the constellation and feed sit side by side. */
 .view-officer .column { max-width: 1040px; }
 
