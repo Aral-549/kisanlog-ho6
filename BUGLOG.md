@@ -82,3 +82,47 @@ resolved — it's just hidden until the next rewrite.
 - **Stage/module:** `apps/api/app/guardrail.py` (`is_treatment_request`, `_clause_requests_treatment`), `apps/api/app/guardrail_blocklist.json`
 - **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_guardrail_past_tense_pesticide_vs_questions`, `test_golden_guardrail_past_tense_pesticide_logs_cleanly_in_dialog`
 - **Status:** verified
+
+## 2026-12-12 — Voice turn lost when the STT socket drops after end_turn (frontend v2, review B1)
+- **Symptom:** After release, the status stayed on "Processing…" and the "Listening…" bubble stayed forever when the socket closed or the language was changed before the answer came back. The farmer had to repeat the whole report.
+- **Root cause:** `apps/web/app.js` dropped `turnPcmChunks` from view after `end_turn`; `onclose` only flagged missed frames while still recording, and nothing re-posted the clip.
+- **Stage/module:** `apps/web/app.js` (`stopRecording`, `connectSttSocket` onclose, new `startPendingVoiceTurn` / `recoverPendingVoiceTurn`, 45 s timeout)
+- **Regression case added:** pending. Probe `probe_b1.py` (review scratch) shows 1 REST re-post and no stuck bubble; a frozen golden case still has to be written by a separate pass.
+- **Status:** fixed
+
+## 2026-12-12 — Extractor invented crop, symptom and area from a question-only turn
+- **Symptom:** In a Live call test the clip held only the app's own greeting question ("कौन सी फसल है, लक्षण क्या हैं और कितने हिस्से में समस्या है?"). The report filled `crop=wheat`, `symptom=yellowing leaves`, `area_affected=2 acre` and flagged an outbreak.
+- **Root cause:** `extract_turn_patch` trusted every non-empty LLM field without checking its `raw` evidence against the transcript; separately `_extract_symptom_heuristic` treated the generic word "samasya/समस्या" inside a question or request as a symptom.
+- **Stage/module:** `apps/api/app/extract.py` (`extract_turn_patch`, new `is_grounded`, `_extract_symptom_heuristic`)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — `test_golden_case13_question_only_transcript_yields_no_llm_fields`, `test_golden_case14_devanagari_evidence_is_kept`
+- **Status:** fixed (golden cases pass; real-model probe `work/probe_grounding.py`: question-only turn fills nothing, two real answers still fill 4 fields each)
+
+## 2026-12-12 — Grounding review findings (adversarial pass on PR #3)
+- **Symptom:** A unit word grounded an invented number ("kitne acre…?" kept "2 acre"); statements with ask words lost their symptom ("फसल खराब हो गई क्या करूं"); stop-word evidence ("meri fasal") carried an invented "locust swarm" value into escalation; nukta/chandrabindu spellings failed to ground; "whole" matched the cue "hole"; the LLM escalation vote flagged the greeting question with a made-up quote; unknown durations displayed as `amount=None unit='unknown'`.
+- **Root cause:** `is_grounded` ignored 1-char tokens and used a bare substring test; `_ASK_WORDS` searched the whole clause with no word edges; symptom value came from the model, not the evidence; no Unicode folding; Latin cues were plain substrings; `_run_escalation` trusted any LLM vote; `format_field_display` fell back to `str(value)`.
+- **Stage/module:** `apps/api/app/extract.py` (`is_grounded`, `_norm_for_match`, `_extract_symptom_heuristic`, `format_field_display`, prompt), `apps/api/app/dialog.py` (escalation vote, prompt)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — cases 15-20 (`test_golden_case15_…` to `test_golden_case20_…`)
+- **Status:** fixed (107/107 tests; real-model probe: greeting question → nothing and no flag; Hindi/Hinglish answers still fill fields; real whole-field report still flags)
+
+## 2026-12-12 — Grounding re-review findings (second adversarial pass on PR #3)
+- **Symptom:** The bot greeting and field questions without `?` filled `symptom` through the heuristic; "kitna nuksan ho gaya" lost its symptom; a number only in the model's value survived; an evidence-less LLM vote still flagged a question; a translated quote dropped a real vote; "2 acres"/"15th" failed to ground; live, a turn with no crop got `crop=wheat` quoting "khet".
+- **Root cause:** Ask detection only at clause start/end; no damage-verb exception; value numbers unchecked; vote rule keyed on the quote alone; no plural/ordinal folding; crop value taken from the model even when the quote named no crop; no removal of the app's own prompts from the transcript.
+- **Stage/module:** `apps/api/app/extract.py` (`strip_bot_echo`, `_is_question_clause`, `is_grounded`, crop check), `apps/api/app/dialog.py` (vote rule)
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — cases 21-26 (case 26 shown failing on 8035b6f)
+- **Status:** fixed (124/124 tests; real-model probe of 8 turns: echoes fill nothing, real answers keep their fields, no invented crop)
+- **Known, not fixed:** an unlisted pesticide brand in the farmer's own symptom words is read back (blocklist has 73 terms); "paanch nahi, chhe acre" keeps the first number.
+
+## 2026-12-12 — Echo strip deleted real answers (third adversarial pass on PR #3)
+- **Symptom:** `strip_bot_echo` removed short answers built from the question's own words ("2 एकड़ में समस्या है", "यह समस्या 3 दिनों से है"), so the bot asked the same question again; live, the area and duration answers were lost. Escalation still saw echoes. Crops in lexicon-less spellings (ganne, चने, मूँग) were dropped. Spoken amounts without digits (parson se, chauthai hissa) were dropped. "kya karun" complaints lost their symptom. Live, a generic answer replaced the real symptom ("patte peele hain" -> "2 एकड़ में समस्या है").
+- **Root cause:** echo rule measured only how much of the farmer's sentence was prompt vocabulary; escalation used unstripped turns; crop rule required a lexicon hit; value-number check ignored amount words; damage-verb list too short; generic symptom could overwrite.
+- **Stage/module:** `apps/api/app/extract.py`, `apps/api/app/dialog.py`
+- **Regression case added:** `apps/api/tests/golden/test_golden_regressions.py` — cases 27-32
+- **Status:** fixed (144/144 tests; live 3-turn session fills crop, symptom, area, duration with the symptom kept)
+- **Known, not fixed:** echoes with no punctuation at all, the readback text, and Latin transliteration of the Hindi prompts are not stripped; once any symptom is on record, a model outbreak vote with an invented quote still counts (recall-first choice).
+
+## 2026-12-12 — Frontend v2 review minors M1-M10
+- **Symptom:** Held Enter toggled recording (M1); a stale press stopped the next press's mic (M2); a 350-700 ms press before the mic was live did nothing (M3); a non-JSON 200 on reset hung on "Connecting…" (M4); leaving chat or hiding the app sent half a sentence and played the reply elsewhere (M5); a reply played over a live mic and removed its bubble (M6); browser speech could leave "speaking" stuck and blob URLs leaked (M7); every capture error said "mic blocked" (M8); first Safari press could stay suspended (M9); second finger stopped recording, no timeout on a hung permission prompt, raw upstream errors in the status line (M10).
+- **Root cause:** See `work/adversarial-frontend-v2.md` for each sequence.
+- **Stage/module:** `apps/web/app.js`
+- **Regression case added:** pending; reviewer probes M1, M2, M4 rerun clean. A frozen golden case still has to be written by a separate pass.
+- **Status:** fixed

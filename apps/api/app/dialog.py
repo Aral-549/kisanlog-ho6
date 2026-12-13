@@ -12,7 +12,7 @@ from typing import Any
 
 from app.config import Settings
 from app.escalation import build_escalation_decision, load_escalation_rules
-from app.extract import apply_patch, extract_turn_patch
+from app.extract import apply_patch, extract_turn_patch, is_grounded, strip_bot_echo
 from app.guardrail import check_outgoing_text, is_treatment_request
 from app.llm import LlmGateway
 from app.normalize import normalize_transcript
@@ -154,7 +154,12 @@ class DialogManager:
         *,
         denies_outbreak: bool = False,
     ) -> None:
-        all_turns_text = " . ".join(t.transcriptNormalized for t in sess.turns if t.transcriptNormalized)
+        # The app's own prompts picked up by the mic are not farmer evidence for rules or votes.
+        all_turns_text = " . ".join(
+            normalize_transcript(stripped)
+            for t in sess.turns
+            if t.transcriptRaw and (stripped := strip_bot_echo(t.transcriptRaw)).strip()
+        )
         rules_summary = "\n".join(
             f"{r['ruleId']}: {r['sign']} ({', '.join(r['triggers'][:4])})"
             for r in load_escalation_rules()["rules"]
@@ -173,6 +178,8 @@ class DialogManager:
                         "content": (
                             "You classify whether a farmer's crop-problem description matches any outbreak warning sign in the list. "
                             'Return JSON only: {"escalate": true|false, "ruleIds": ["E1"], "evidence": "<short quote>", "confidence": 0-1}. '
+                            "evidence must be words copied exactly from the farmer turns, in the same script; "
+                            "if the farmer only asked a question or gave no symptom, escalate is false. "
                             "Escalate if the description plausibly matches an outbreak sign (whole-plot/widespread yellowing, sudden wilting, swarm/locusts, hopper burn, rapid spread across field, or severe defoliation). "
                             "Do NOT escalate ordinary localized yellowing (e.g. 'patte peele ho rahe hain, 2 acre mein') unless whole-plot/entire-field/all-leaves/spreading-fast/sudden/swarm cues are stated. "
                             "Do NOT give pesticide names, doses, or treatment advice."
@@ -210,9 +217,27 @@ class DialogManager:
             else None
         )
         llm_ev = str(llm_dict.get("evidence") or "") if llm_dict else ""
-
         br_esc = bool(bedrock_dict.get("escalate")) if bedrock_dict else False
         br_rules = [str(r) for r in (bedrock_dict.get("ruleIds") or [])] if bedrock_dict else []
+
+        # Recall-first still holds: a model vote counts when the farmer has described a symptom,
+        # even if the model paraphrased its quote. With no symptom on record the vote must quote
+        # the farmer's own words; otherwise it is invented (seen live on a question-only turn).
+        # Rule and guard escalation are never touched here.
+        raw_turns_text = " . ".join(strip_bot_echo(t.transcriptRaw) for t in sess.turns if t.transcriptRaw)
+        has_symptom = not sess.report.symptom.missing
+        if llm_esc and not has_symptom and not (llm_ev and is_grounded(llm_ev, all_turns_text, raw_turns_text)):
+            logger.info(
+                "pipeline_stage=escalation_grounding session=%s dropped=llm_vote_no_symptom_no_quote",
+                sess.session_id,
+            )
+            llm_esc, llm_rules, llm_ev, llm_conf = False, [], "", None
+        if br_esc and not has_symptom:
+            logger.info(
+                "pipeline_stage=escalation_grounding session=%s dropped=bedrock_vote_no_symptom",
+                sess.session_id,
+            )
+            br_esc, br_rules = False, []
 
         sess.report.escalation = build_escalation_decision(
             full_text=all_turns_text,

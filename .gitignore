@@ -34,3 +34,6 @@ apps/web/dist/
 spikes/out.wav
 spikes/sample.wav
 spikes/sample_repo/graphify-out/
+
+.vercel
+.env*

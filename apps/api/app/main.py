@@ -255,6 +255,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             stt_path="rest",
             lang=speech_lang,
             detected_language=detected,
+            # Raw clips are 16 kHz mono PCM16, so length is exact; WAV length is left at 0.
+            audio_ms=int(len(raw) / 2 / 16000 * 1000) if isRawPcm else 0,
         )
         return {
             "turn_final": {

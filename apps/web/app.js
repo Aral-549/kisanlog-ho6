@@ -25,9 +25,9 @@
       pttStarting: "Starting mic…",
       pttHold: "Release to send",
       pttTap: "Tap again to send",
-      listening: "Listening · microphone on",
-      speaking: "Stop agent audio before speaking",
-      alertTitle: "Flagged for officer review",
+      listening: "Listening · wind filter on",
+      speaking: "Tap the mic to interrupt",
+      alertTitle: "Possible outbreak — notify officer now",
       ready: "Ready",
       connecting: "Connecting…",
       processing: "Processing…",
@@ -40,7 +40,13 @@
       logged: "Report saved.",
       listen: "Listen",
       noSpeech: "(No speech heard)",
-      you: "Farmer",
+      you: "You",
+      callListening: "Listening…",
+      callThinking: "Checking…",
+      callSpeaking: "Speaking…",
+      callMuted: "Muted",
+      callHint: "Tap orb to interrupt",
+      callRetry: "Didn't catch that. Please say it again.",
     },
     hi: {
       pttIdle: "बोलने के लिए दबाएँ",
@@ -49,7 +55,7 @@
       pttTap: "भेजने के लिए फिर दबाएँ",
       listening: "सुन रहा है…",
       speaking: "बीच में बोलने के लिए माइक दबाएँ",
-      alertTitle: "अधिकारी की समीक्षा के लिए चिह्नित",
+      alertTitle: "संभावित प्रकोप — अधिकारी को अभी भेजें",
       ready: "तैयार",
       connecting: "जुड़ रहा है…",
       processing: "समझ रहा है…",
@@ -63,6 +69,12 @@
       listen: "सुनें",
       noSpeech: "(कोई आवाज़ नहीं सुनी)",
       you: "आप",
+      callListening: "सुन रहा है…",
+      callThinking: "देख रहा है…",
+      callSpeaking: "बोल रहा है…",
+      callMuted: "माइक बंद है",
+      callHint: "रोकने के लिए गोले को दबाएँ",
+      callRetry: "सुनाई नहीं दिया। फिर से बोलें।",
     },
   };
 
@@ -77,15 +89,6 @@
 
   let isRecording = false;
   let isAgentSpeaking = false;
-  let ttsLoading = false;
-  let sessionStarting = false;
-  let sessionPromise = null;
-  let latestSession = null;
-  let streamingAvailable = true;
-  let voiceConfigured = false;
-  let serviceChecked = false;
-  let activeTurnId = null;
-  const controllers = new Set();
   let recordStartedAt = 0;
   let lastTurnDurationMs = 0;
   let recordingSeq = 0;
@@ -124,6 +127,20 @@
   let isSendingTurn = false;
   let prevFieldValues = {};
   let wasEscalated = false;
+  let lastFieldDeltas = [];
+
+  // Live call (hands-free) state
+  let callActive = false;
+  let callState = "listening";
+  let callMuted = false;
+  let callSeq = 0;
+  let callStream = null;
+  let callNodes = [];
+  let callTimerId = null;
+  let callStartedAt = 0;
+  let callDeltaTimer = null;
+  let callWakeLock = null;
+  let vad = null;
   const renderedReplyIds = new Set();
 
   const $ = (id) => document.getElementById(id);
@@ -160,69 +177,35 @@
   const elTextInput = $("text-fallback-input");
   const elTypeBtn = $("btn-focus-type");
   const elSaveBtn = $("btn-save-log");
+  const elViewCall = $("view-call");
+  const elCallTimer = $("call-timer");
+  const elCallOrb = $("call-orb");
+  const elCallOrbCore = elCallOrb.querySelector(".orb-core");
+  const elCallOrbRing = elCallOrb.querySelector(".orb-ring-a");
+  const elCallState = $("call-state");
+  const elCallHint = $("call-hint");
+  const elCallCaption = $("call-caption");
+  const elCallDelta = $("call-delta");
+  const elCallAlert = $("call-alert");
+  const elCallMute = $("call-mute");
+  const elCallReportBtn = $("call-report");
+  const elCallFieldsPill = $("call-fields-pill");
+  const elCallFieldsCount = $("call-fields-count");
+  const elCallSheet = $("call-sheet");
+  const elCallBackdrop = $("call-backdrop");
+  const elCallFieldsGrid = $("call-fields-grid");
+  const elCallReportCount = $("call-report-count");
 
   const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const uiLang = () => "en"; // Interface language is separate from speech recognition.
+  const uiLang = () => (elLangSelect.value.startsWith("hi") ? "hi" : "en");
   const t = (key) => COPY[uiLang()][key] || COPY.en[key] || key;
-  const speechLang = () => elLangSelect.value === "indic-auto" ? "hi-IN" : elLangSelect.value.split(",")[0];
+  const speechLang = () => elLangSelect.value.split(",")[0] || "hi-IN";
   const vibrate = (pattern) => {
     if (typeof navigator.vibrate === "function") navigator.vibrate(pattern);
   };
 
   function setStatus(text) {
     elStatusPill.textContent = text;
-  }
-
-  async function apiFetch(url, options = {}, timeout = 45000) {
-    const controller = new AbortController();
-    controllers.add(controller);
-    const timer = setTimeout(() => controller.abort(), timeout);
-    try { return await fetch(url, { ...options, signal: controller.signal }); }
-    finally { clearTimeout(timer); controllers.delete(controller); }
-  }
-
-  function closeSocket() {
-    const socket = ws; ws = null; wsReady = false;
-    if (socket) { socket.onclose = null; socket.onmessage = null; socket.close(); }
-  }
-
-  function releaseSessionResources() {
-    sessionEpoch += 1;
-    cancelRecording(); clearPendingVoiceTurn(); stopPlayback(); closeSocket();
-    for (const controller of controllers) controller.abort();
-    controllers.clear(); isSendingTurn = false; sessionStarting = false;
-    clearThinkingBubble(); clearDraftFarmerBubble();
-    if (captureCtx) { captureCtx.close().catch(() => {}); captureCtx = null; workletLoadedFor = null; }
-    if (sharedAudioCtx) { sharedAudioCtx.close().catch(() => {}); sharedAudioCtx = null; audioUnlocked = false; }
-    updateSaveButton();
-  }
-
-  async function checkServices() {
-    try {
-      const response = await apiFetch("/api/health", {}, 10000);
-      if (!response.ok) throw new Error("Service unavailable");
-      const health = await response.json();
-      streamingAvailable = health.streamingAvailable !== false;
-      voiceConfigured = health.gnaniConfigured && !health.demoMode;
-      serviceChecked = true;
-      $("call-transport").textContent = streamingAvailable ? "Streaming with clip fallback" : "Recorded turns · sent after each pause";
-      if (health.demoMode) $("call-notice").textContent = "Synthetic server mode: use typing or the local example. Real speech is disabled.";
-      else if (!voiceConfigured) $("call-notice").textContent = "Speech service is not configured. You can type a report.";
-      return health;
-    } catch { serviceChecked = false; throw new Error("Cannot reach KisanLog. Check your connection, then try again."); }
-  }
-
-  async function ensureSession() {
-    if (sessionPromise) return sessionPromise;
-    if (sessionId) return true;
-    sessionPromise = startNewReport();
-    try { return await sessionPromise; } finally { sessionPromise = null; }
-  }
-
-  function failVoice(message) {
-    if (inCall) finishCall(message, "Error");
-    else { cancelRecording(); closeSocket(); stopPlayback(); clearPendingVoiceTurn(); clearThinkingBubble(); setStatus(message); }
-    openTypeBox();
   }
 
   function registerServiceWorker() {
@@ -259,30 +242,32 @@
   // ---------- Views (hash routed so Android back works) ----------
   function currentView() {
     const h = location.hash.replace("#", "");
+    if (h === "call") return callActive ? "call" : "chat";
     return h === "chat" || h === "officer" ? h : "home";
   }
 
   function applyView() {
     const view = currentView();
+    if (view !== "call" && callActive) endCall({ navigate: false });
     elHero.hidden = view !== "home";
     elViewFarmer.hidden = view !== "chat";
+    elViewCall.hidden = view !== "call";
     elViewOfficer.hidden = view !== "officer";
     elBack.hidden = view === "home";
     elLedgerToggle.hidden = view !== "chat";
     document.body.classList.toggle("in-chat", view === "chat");
+    document.body.classList.toggle("in-call", view === "call");
     document.body.classList.toggle("in-officer", view === "officer");
     document.body.classList.toggle("in-home", view === "home");
-    if (view !== "chat") {
-      if (inCall) finishCall("Session ended. Your report remains available.");
-      else releaseSessionResources();
-      if (elCall.open) elCall.close();
+    if (view !== "chat" && view !== "call") {
+      cancelRecording();
+      stopPlayback();
     }
     if (view === "officer") {
       void refreshOfficerLog();
       void refreshMetrics();
     }
-    if (view === "chat") { void ensureSession(); }
-    else if (location.hash && document.getElementById(location.hash.slice(1))) document.getElementById(location.hash.slice(1)).scrollIntoView();
+    if (view === "chat") scrollChatToBottom(false);
     else window.scrollTo(0, 0);
   }
 
@@ -303,8 +288,7 @@
   function scrollChatToBottom(smooth = true) {
     if (elViewFarmer.hidden) return;
     const behavior = smooth && !prefersReducedMotion() ? "smooth" : "auto";
-    if (inCall) return;
-    elChatMessages.lastElementChild?.scrollIntoView({ block: "nearest", behavior });
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
   }
 
   function formatTimeNow() {
@@ -319,6 +303,8 @@
     elEscBanner.lang = lang;
     elAlertTitle.textContent = t("alertTitle");
     elAlertPinText.textContent = t("alertTitle");
+    elCallAlert.textContent = t("alertTitle");
+    elViewCall.lang = lang;
     elListenLabel.textContent = t("listening");
     refreshPttLabel();
   }
@@ -359,7 +345,7 @@
         bar.style.transform = `scaleY(${(0.25 + (sample / 255) * 0.75).toFixed(2)})`;
       });
       silentWaveTicks = peak < 8 ? silentWaveTicks + 1 : 0;
-      // Silence stays still; never substitute a decorative waveform.
+      elWaveformBars.classList.toggle("is-idle-fallback", silentWaveTicks > 7);
     }, WAVE_INTERVAL_MS);
   }
 
@@ -398,7 +384,6 @@
     if (!draftFarmerBubble) {
       draftFarmerBubble = buildRow("farmer", text, "");
       draftFarmerBubble.classList.add("msg-draft");
-      draftFarmerBubble.setAttribute("aria-live", "off");
       elChatMessages.appendChild(draftFarmerBubble);
     } else {
       const body = draftFarmerBubble.querySelector(".bubble");
@@ -411,7 +396,6 @@
     clearThinkingBubble();
     thinkingBubble = buildRow("assistant", t("thinking"), "");
     thinkingBubble.classList.add("msg-thinking");
-    thinkingBubble.setAttribute("aria-hidden", "true");
     if (isRecording && draftFarmerBubble && draftFarmerBubble.parentNode) {
       elChatMessages.insertBefore(thinkingBubble, draftFarmerBubble);
     } else {
@@ -421,8 +405,7 @@
   }
 
   function appendFarmerMessage(text, sttPath, durationMs = 0) {
-    addCallLine("farmer", text);
-    const parts = ["Farmer"];
+    const parts = [];
     if (durationMs > 0) parts.push(`${(durationMs / 1000).toFixed(1)} s`);
     if (sttPath && sttPath !== "text") parts.push(String(sttPath));
     parts.push(formatTimeNow());
@@ -462,7 +445,7 @@
     if (!reply || !reply.text || renderedReplyIds.has(reply.replyId)) return;
     renderedReplyIds.add(reply.replyId);
 
-    const row = buildRow("assistant", reply.text, "KisanLog");
+    const row = buildRow("assistant", reply.text, "");
     const bubble = row.querySelector(".bubble");
     if (reply.lang && reply.lang.startsWith("hi")) bubble.setAttribute("lang", "hi");
 
@@ -515,14 +498,15 @@
   function setSpeakingState(speaking) {
     isAgentSpeaking = speaking;
     elPttBtn.classList.toggle("speaking", speaking);
-    $("stop-audio").hidden = !speaking && !ttsLoading;
     refreshPttLabel();
-    updateSaveButton();
+    if (callActive) {
+      if (speaking) setCallState("speaking");
+      else if (callState === "speaking") setCallState(callMuted ? "muted" : "listening");
+    }
   }
 
   function stopPlayback() {
     playToken += 1;
-    ttsLoading = false;
     if (activeUrl) {
       URL.revokeObjectURL(activeUrl);
       activeUrl = null;
@@ -547,16 +531,23 @@
   }
 
   function speakBrowserFallback(text, lang, token) {
-    // Competition flow stays Gnani-only; keep readable text on TTS failure.
     if (token !== playToken) return;
-    ttsLoading = false; setSpeakingState(false);
-    if (inCall) {
-      callMuted = true;
-      $("call-mute").textContent = "Unmute mic";
-      $("call-mute").setAttribute("aria-pressed", "true");
-      $("call-notice").textContent = "Agent audio is unavailable. Read the reply, then unmute or type to continue.";
-      setCallState("Muted");
-    } else setStatus("Agent audio is unavailable. The reply is shown in text.");
+    if (!("speechSynthesis" in window)) {
+      setSpeakingState(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = lang.startsWith("hi") ? "hi-IN" : "en-IN";
+    const done = () => {
+      if (token === playToken) setSpeakingState(false);
+    };
+    utter.onend = done;
+    utter.onerror = done;
+    setSpeakingState(true);
+    // Some voiceless devices never fire onend/onerror; do not leave "speaking" stuck.
+    setTimeout(done, Math.min(30000, 2000 + text.length * 90));
+    window.speechSynthesis.speak(utter);
   }
 
   async function playAudioBufferFallback(blob, token) {
@@ -574,7 +565,6 @@
         if (activeBufferSource === src) activeBufferSource = null;
         if (token === playToken) setSpeakingState(false);
       };
-      ttsLoading = false; setSpeakingState(true);
       src.start(0);
       return true;
     } catch {
@@ -585,13 +575,11 @@
   async function playReplyTts(reply, targetSessionId) {
     if (!reply || !reply.text) return;
     lastReply = reply;
-    if (isRecording || sessionStarting) return;
+    if (isRecording) return;
     stopPlayback();
     const token = playToken;
     const lang = reply.lang || "hi-IN";
-    ttsLoading = true;
-    updateSaveButton();
-    $("stop-audio").hidden = false;
+    setSpeakingState(true);
 
     let blob;
     try {
@@ -600,7 +588,7 @@
         sessionId: targetSessionId || sessionId || "",
         lang,
       });
-      const resp = await apiFetch(`/api/tts?${qs.toString()}`, {}, 20000);
+      const resp = await fetch(`/api/tts?${qs.toString()}`);
       if (!resp.ok) throw new Error(`TTS ${resp.status}`);
       blob = await resp.blob();
     } catch {
@@ -631,7 +619,6 @@
     activePlayer = audio;
     try {
       await audio.play();
-      if (token === playToken) { ttsLoading = false; setSpeakingState(true); }
     } catch {
       activePlayer = null;
       await fallback();
@@ -641,22 +628,18 @@
   // ---------- Report rendering ----------
   function renderEscalation(esc) {
     const active = Boolean(esc && esc.escalate);
-    const callAlert = $("call-alert");
     if (active) {
       if (!wasEscalated) vibrate([40, 50, 40]);
       elEscMsg.textContent = esc.farmerMessage || "";
       const rules = (esc.matchedRules || [])
-        .map((r) => `${r.ruleId}: ${r.evidence || "matched observation"} [${(r.sourceIds || []).join(", ")}]`)
+        .map((r) => `${r.ruleId} [${(r.sourceIds || []).join(", ")}]`)
         .join(" · ");
       elEscRules.textContent = rules ? `Matched: ${rules}` : "";
-      callAlert.textContent = [
-        "Flagged for officer review. This is not a diagnosis; no notification has been sent.",
-        rules ? `Reason and sources: ${rules}` : "",
-      ].filter(Boolean).join(" ");
     }
     elEscBanner.hidden = !active;
-    callAlert.hidden = !active;
     elAlertPin.hidden = !active;
+    elCallAlert.hidden = !active;
+    if (active) elCallDelta.hidden = true;
     elReportCard.classList.toggle("is-escalated", active);
     elLedgerToggle.classList.toggle("is-alert", active);
     wasEscalated = active;
@@ -667,6 +650,7 @@
     elFieldsGrid.innerHTML = "";
     let filledCount = 0;
     const nextFieldValues = {};
+    const fieldDeltas = [];
 
     for (const [key, label] of FIELD_ORDER) {
       const fv = session.report[key] || { missing: true };
@@ -678,6 +662,7 @@
       const prevDisp = prevFieldValues[key];
       const wasUpdated = changedSet.has(key) && !fv.missing;
       const hasOldValueDiff = Boolean(wasUpdated && prevDisp && curDisp && prevDisp !== curDisp);
+      if (hasOldValueDiff) fieldDeltas.push(`${label}: ${prevDisp} → ${curDisp}`);
 
       const card = document.createElement("div");
       card.className = "field-card";
@@ -708,7 +693,7 @@
         curSpan.textContent = curDisp;
         valEl.appendChild(curSpan);
       } else {
-        valEl.textContent = fv.missing ? "Not provided yet" : curDisp;
+        valEl.textContent = fv.missing ? "—" : curDisp;
       }
       card.appendChild(headRow);
       card.appendChild(valEl);
@@ -723,39 +708,25 @@
     }
 
     prevFieldValues = nextFieldValues;
+    lastFieldDeltas = fieldDeltas;
     elReportCount.textContent = String(filledCount);
     elLedgerSummary.textContent = `${filledCount}/6 fields`;
+
+    // Same cards in the live-call sheet (plain DOM clones, no listeners on them).
+    elCallFieldsGrid.innerHTML = "";
+    for (const node of elFieldsGrid.children) elCallFieldsGrid.appendChild(node.cloneNode(true));
+    elCallReportCount.textContent = String(filledCount);
+    elCallFieldsCount.textContent = `${filledCount}/6 fields`;
   }
 
   function updateSaveButton() {
-    const busy = isSendingTurn || isRecording || Boolean(pendingVoiceTurn) || restInFlight > 0 || sessionStarting || ttsLoading || isAgentSpeaking;
-    const ready = SAVE_STATES.has(sessionState);
-    const saved = sessionState === "LOGGED";
-    const filled = Object.keys(prevFieldValues).length;
-    elSaveBtn.disabled = !ready || busy;
-    $("btn-yes").disabled = !ready || busy;
-    for (const id of ["btn-no", "btn-repeat"]) $(id).disabled = busy || saved;
-    elPttBtn.disabled = Boolean(pendingVoiceTurn) || isSendingTurn || restInFlight > 0 || sessionStarting || saved;
-    $("send-text-btn").disabled = busy || saved;
-    elLangSelect.disabled = busy || inCall;
-    $("report-state").textContent = saved ? "Saved · confirmed report" : ready ? `Ready to confirm · ${filled} of 6 details` : `Incomplete · ${filled} of 6 details`;
-    $("save-help").textContent = saved ? "This report is saved on this server. Choose New report to start another." : busy ? "Wait for the current turn to finish before confirming." : ready ? "Review all six details. Missing details remain marked as not provided." : "Describe your crop first. Save becomes available after KisanLog reads back the report.";
-    $("call-confirm").disabled = !ready || busy;
-    $("call-text-send").disabled = isSendingTurn || isRecording || Boolean(pendingVoiceTurn) || restInFlight > 0 || saved;
-    $("call-report-state").textContent = $("report-state").textContent + ". " + $("save-help").textContent;
-    $("call-progress").textContent = `${filled} / 6`;
-    $("call-fields").replaceChildren();
-    FIELD_ORDER.forEach(([key,label]) => {
-      const row = document.createElement("div"); const dt = document.createElement("dt"); const dd = document.createElement("dd");
-      dt.textContent = label; dd.textContent = prevFieldValues[key] || "Not provided yet";
-      if (latestSession?.changedFields?.includes(key)) dd.append(document.createTextNode(" · Updated"));
-      row.append(dt,dd); $("call-fields").append(row);
-    });
+    const busy = isSendingTurn || isRecording || Boolean(pendingVoiceTurn);
+    elSaveBtn.disabled = !SAVE_STATES.has(sessionState) || busy;
+    for (const id of ["btn-yes", "btn-no", "btn-repeat"]) $(id).disabled = busy;
   }
 
   function renderSession(session, { suppressInitialGreeting = false } = {}) {
     if (!session) return;
-    latestSession = session;
     sessionId = session.sessionId;
     sessionState = session.state || "IDLE";
     elFarmerRef.textContent = session.report.farmerRef || "—";
@@ -763,17 +734,13 @@
     if (session.reply) {
       lastReply = session.reply;
       const skipGreeting = suppressInitialGreeting && !session.lastTurn && elChatMessages.children.length > 0;
-      if (!skipGreeting) {
-        appendAssistantMessage(session);
-        addCallLine("agent", session.reply.text, session.reply.replyId);
-      }
+      if (!skipGreeting) appendAssistantMessage(session);
     }
 
     renderEscalation(session.report.escalation);
     renderFields(session);
-    if (sessionState === "LOGGED" && elCall.open) $("call-new").hidden = false;
     updateSaveButton();
-    if (sessionState === "LOGGED") { setStatus(t("logged")); if (inCall) finishCall("Report saved on this server. No officer notification was sent."); }
+    if (sessionState === "LOGGED") setStatus(t("logged"));
 
     scrollChatToBottom();
     void refreshOfficerLog();
@@ -883,7 +850,6 @@
   }
 
   function connectSttSocket(forceReconnect = false) {
-    if (!streamingAvailable || !voiceConfigured || !sessionId) return;
     if (ws && !forceReconnect && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -920,10 +886,8 @@
         flushPendingFrames();
       } else if (msg.type === "fallback") {
         wsReady = false;
-        turnMissedWsFrames = true;
-        $("call-transport").textContent = "Recorded turns · sent after each pause";
+        if (!isRecording) setStatus(t("ready"));
       } else if (msg.type === "partial") {
-        setCallPartial(msg.text);
         if (!isRecording) showDraftFarmerBubble(msg.text);
       } else if (msg.type === "turn_final") {
         if (pendingVoiceTurn && pendingVoiceTurn.socket === socket) pendingVoiceTurn.gotFinal = true;
@@ -932,13 +896,13 @@
       } else if (msg.type === "error") {
         // Upstream error text is not for farmers; keep it in the console only.
         console.warn("STT stream error:", msg.message);
-        failVoice("Speech service failed. Your report is kept; type to continue.");
+        if (!isRecording) setStatus(t("sttDown"));
       } else if (msg.type === "state") {
-        const endsTurn = Boolean(pendingVoiceTurn && pendingVoiceTurn.socket === socket) || Boolean(msg.session && msg.session.lastTurn);
+        const endsTurn = Boolean(msg.session && msg.session.lastTurn);
         if (endsTurn && pendingVoiceTurn && pendingVoiceTurn.socket === socket) clearPendingVoiceTurn();
         clearThinkingBubble();
         renderSession(msg.session, { suppressInitialGreeting: true });
-        if (endsTurn && sessionState !== "LOGGED") {
+        if (endsTurn) {
           if (!isRecording && sessionState !== "LOGGED") setStatus(t("ready"));
           autoPlayReply(msg.session.reply, msg.session.sessionId);
         }
@@ -968,11 +932,11 @@
 
   function startPendingVoiceTurn(chunks, durationMs) {
     clearPendingVoiceTurn();
-    const turn = { socket: ws, chunks, durationMs, requestId: activeTurnId, gotFinal: false, epoch: sessionEpoch, timer: null };
+    const turn = { socket: ws, chunks, durationMs, gotFinal: false, epoch: sessionEpoch, timer: null };
     turn.timer = setTimeout(() => {
       if (pendingVoiceTurn !== turn) return;
       // Drop the stuck socket so a late answer cannot double-render, then use REST.
-      void recoverPendingVoiceTurn();
+      connectSttSocket(true);
     }, VOICE_TURN_TIMEOUT_MS);
     pendingVoiceTurn = turn;
     updateSaveButton();
@@ -984,14 +948,18 @@
     clearPendingVoiceTurn();
     if (turn.epoch !== sessionEpoch) return;
     clearThinkingBubble();
-    closeSocket();
-    if (inCall) setCallState("Reconnecting");
-    await sendRestClipFallback(mergeInt16Buffers(turn.chunks), turn.durationMs, turn.requestId);
+    if (turn.gotFinal) {
+      // The transcript reached us, so the server took the turn; only the reply was lost.
+      clearDraftFarmerBubble();
+      setStatus(t("offline"));
+      return;
+    }
+    await sendRestClipFallback(mergeInt16Buffers(turn.chunks), turn.durationMs);
   }
 
   function autoPlayReply(reply, sid) {
     // Never talk over an open mic; the Listen button still plays it later.
-    if (!reply || isRecording || sessionState === "LOGGED" || currentView() !== "chat" || (elCall.open && !inCall)) {
+    if (!reply || isRecording) {
       if (reply) lastReply = reply;
       return;
     }
@@ -1010,35 +978,23 @@
     return merged;
   }
 
-  async function sendRestClipFallback(pcmBytes, durationMs = 0, requestId = activeTurnId) {
-    restInFlight += 1;
-    updateSaveButton();
-    $("call-transport").textContent = "Recorded turn · sending clip";
-    try {
-      await uploadClip(pcmBytes, durationMs, requestId);
-    } finally {
-      restInFlight -= 1;
-      updateSaveButton();
-    }
-  }
-
-  async function uploadClip(pcmBytes, durationMs, requestId) {
+  async function sendRestClipFallback(pcmBytes, durationMs = 0) {
     const reqEpoch = sessionEpoch;
     setStatus(t("uploading"));
     showDraftFarmerBubble(t("uploading"));
     const fd = new FormData();
     fd.append("audio_file", new Blob([pcmBytes], { type: "application/octet-stream" }), "clip.pcm");
     fd.append("lang", elLangSelect.value);
-    if (requestId) fd.append("requestId", requestId);
     fd.append("isRawPcm", "true");
     if (sessionId) fd.append("sessionId", sessionId);
 
     try {
-      const resp = await apiFetch("/api/stt-clip", { method: "POST", body: fd });
+      const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
       if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
         clearDraftFarmerBubble();
-        failVoice("Speech service failed. Your report is kept; type to continue.");
+        setStatus(t("sttDown"));
+        openTypeBox();
         return;
       }
       const payload = await resp.json();
@@ -1056,7 +1012,7 @@
     } catch {
       if (reqEpoch !== sessionEpoch) return;
       clearDraftFarmerBubble();
-      failVoice("Connection interrupted. Your report is kept; type to continue.");
+      setStatus(t("offline"));
     }
   }
 
@@ -1115,10 +1071,7 @@
 
   function captureErrorText(err) {
     const name = err && err.name;
-    if (name === "NotAllowedError" || name === "SecurityError") return "Microphone permission denied. Allow it in browser settings, or type instead.";
-    if (name === "NotFoundError") return "No microphone found. Connect one, or type instead.";
-    if (name === "NotReadableError") return "Microphone is busy. Close other recording apps, or type instead.";
-    if (!navigator.mediaDevices?.getUserMedia || !(window.AudioContext || window.webkitAudioContext)) return "Voice capture is unsupported here. Use HTTPS or localhost in a supported browser, or type instead.";
+    if (name === "NotAllowedError" || name === "SecurityError" || name === "NotFoundError") return t("micDenied");
     return t("sttDown");
   }
 
@@ -1163,8 +1116,6 @@
       if (!isRecording || mySeq !== recordingSeq || !evt.data) return;
       if (!micLive) {
         micLive = true;
-        recordStartedAt = performance.now();
-        setStatus(t("listening"));
         elPttBtn.classList.remove("starting");
         elPttBtn.classList.add("recording");
         elDock.classList.add("is-recording");
@@ -1200,18 +1151,13 @@
   }
 
   async function startRecording() {
-    if (isRecording || isSendingTurn || pendingVoiceTurn || restInFlight > 0 || sessionStarting || sessionState === "LOGGED") return;
-    if (isAgentSpeaking || ttsLoading) stopPlayback();
-    const startEpoch = sessionEpoch;
-    if (!serviceChecked) { try { await checkServices(); } catch (error) { failVoice(error.message); return; } }
-    if (startEpoch !== sessionEpoch || currentView() !== "chat") return;
-    if (!voiceConfigured) { failVoice("Speech is unavailable on this server. Type a report instead."); return; }
+    if (isRecording || callActive) return;
+    if (isAgentSpeaking) stopPlayback();
     unlockMobileAudio();
     primeCaptureCtxInGesture();
     vibrate(25);
 
     const mySeq = ++recordingSeq;
-    activeTurnId = crypto.randomUUID();
     turnPcmChunks = [];
     sentFrameCount = 0;
     turnSocket = null;
@@ -1275,6 +1221,7 @@
         }
       }
 
+      setStatus(t("listening"));
       startWaveform();
     } catch (err) {
       if (attemptStream) dropStaleStream(attemptStream);
@@ -1289,15 +1236,14 @@
         teardownGraph();
         clearDraftFarmerBubble();
         resetRecordingUi();
-        failVoice(captureErrorText(err));
+        setStatus(captureErrorText(err));
+        openTypeBox();
       }
     }
   }
 
   function endCapture() {
     isRecording = false;
-    micLive = false;
-    recordingSeq += 1;
     tapLatched = false;
     pressStartedRecording = false;
     if (autoStopTimer) {
@@ -1317,7 +1263,6 @@
       ws.send(JSON.stringify({ type: "cancel" }));
     }
     turnPcmChunks = [];
-    closeSocket(); // A late upstream transcript from a cancelled clip must not enter the next turn.
     clearDraftFarmerBubble();
     setStatus(t("ready"));
   }
@@ -1343,7 +1288,7 @@
     if (!turnMissedWsFrames && socketOk && turnSocket === ws && sentFrameCount === turnPcmChunks.length) {
       setStatus(t("processing"));
       if (draftFarmerBubble) showDraftFarmerBubble(t("processing"));
-      ws.send(JSON.stringify({ type: "end_turn", requestId: activeTurnId }));
+      ws.send(JSON.stringify({ type: "end_turn" }));
       startPendingVoiceTurn(turnPcmChunks, elapsedMs);
     } else {
       if (socketOk && sentFrameCount > 0) ws.send(JSON.stringify({ type: "cancel" }));
@@ -1354,8 +1299,7 @@
   // ---------- Text turns ----------
   async function sendTextTurn(text) {
     const trimmed = text.trim();
-    if (!trimmed || isSendingTurn || isRecording || pendingVoiceTurn || restInFlight > 0 || sessionStarting || sessionState === "LOGGED") return false;
-    stopPlayback();
+    if (!trimmed || isSendingTurn || isRecording || pendingVoiceTurn) return;
     const reqEpoch = sessionEpoch;
     isSendingTurn = true;
     updateSaveButton();
@@ -1365,15 +1309,16 @@
     showThinkingBubble();
 
     try {
-      const resp = await apiFetch("/api/turn-text", {
+      const resp = await fetch("/api/turn-text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, requestId: crypto.randomUUID(), text: trimmed.slice(0, 1000), lang: speechLang() }),
+        body: JSON.stringify({ sessionId, text: trimmed.slice(0, 1000), lang: speechLang() }),
       });
       if (reqEpoch !== sessionEpoch) return;
       if (!resp.ok) {
         clearThinkingBubble();
-        throw new Error("Text service failed");
+        setStatus(t("offline"));
+        return;
       }
       const session = await resp.json();
       if (reqEpoch !== sessionEpoch) return;
@@ -1381,15 +1326,11 @@
       renderSession(session);
       if (sessionState !== "LOGGED") setStatus(t("ready"));
       autoPlayReply(session.reply, session.sessionId);
-      return true;
     } catch {
       if (reqEpoch === sessionEpoch) {
         clearThinkingBubble();
-        elTextInput.value = trimmed;
-        if (elCall.open) $("call-text").value = trimmed;
-        failVoice("Message could not be confirmed. Your text is kept; check your connection and retry.");
+        setStatus(t("offline"));
       }
-      return false;
     } finally {
       if (reqEpoch === sessionEpoch) {
         isSendingTurn = false;
@@ -1399,8 +1340,6 @@
   }
 
   async function startNewReport() {
-    closeSocket();
-    sessionStarting = true;
     sessionEpoch += 1;
     isSendingTurn = false;
     const reqEpoch = sessionEpoch;
@@ -1413,7 +1352,7 @@
     setStatus(t("connecting"));
     let session = null;
     try {
-      const resp = await apiFetch("/api/session/reset", {
+      const resp = await fetch("/api/session/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lang: speechLang() }),
@@ -1422,13 +1361,11 @@
     } catch {
       session = null;
     }
-    if (reqEpoch !== sessionEpoch) return false;
-    sessionStarting = false;
+    if (reqEpoch !== sessionEpoch) return;
     if (!session || !session.report || !session.sessionId) {
       // Offline, server error, or a captive portal answering with HTML.
       setStatus(t("offline"));
-      updateSaveButton();
-      return false;
+      return;
     }
     {
       lastReply = null;
@@ -1440,8 +1377,7 @@
       elChatMessages.innerHTML = "";
       renderSession(session);
       setStatus(t("ready"));
-      if (inCall) connectSttSocket(true);
-      return true;
+      connectSttSocket(true);
     }
   }
 
@@ -1449,6 +1385,333 @@
     elTextForm.hidden = false;
     elTypeBtn.setAttribute("aria-expanded", "true");
   }
+
+  // ---------- Live call: hands-free turns with browser-side VAD ----------
+  // Own starting values (see contracts/call-mode.md); tune on a real phone in the field.
+  const FRAME_MS = 32; // worklet frame = 512 samples at 16 kHz
+  const VAD_MIN_THRESHOLD = 0.015;
+  const VAD_START_FRAMES = 3;
+  const VAD_PREROLL_FRAMES = 10;
+  const VAD_END_SILENCE_FRAMES = 22;
+  const VAD_MIN_SPEECH_FRAMES = 13;
+  const VAD_MAX_FRAMES = Math.round(MAX_RECORD_MS / FRAME_MS);
+  const VAD_RESUME_GRACE_MS = 300;
+  const CALL_STATE_COPY = {
+    listening: "callListening",
+    thinking: "callThinking",
+    speaking: "callSpeaking",
+    muted: "callMuted",
+  };
+
+  function resetVad() {
+    const floor = vad ? vad.floor : 0.005;
+    vad = {
+      floor,
+      loudRun: 0,
+      quietRun: 0,
+      inSpeech: false,
+      speechFrames: 0,
+      preroll: [],
+      chunks: [],
+      frameCount: 0,
+      ignoreUntil: performance.now() + VAD_RESUME_GRACE_MS,
+    };
+  }
+
+  function setCallState(state) {
+    callState = state;
+    elCallOrb.dataset.state = state;
+    elCallState.textContent = t(CALL_STATE_COPY[state] || "callListening");
+    elCallHint.textContent = state === "speaking" ? t("callHint") : "\u00a0";
+    elCallOrbRing.style.transform = "";
+    elCallOrbCore.style.transform = "";
+    if (state === "listening") resetVad();
+  }
+
+  function setCallCaption(text, { farmer = false, lang = "" } = {}) {
+    elCallCaption.textContent = text || "";
+    elCallCaption.classList.toggle("is-farmer", farmer);
+    if (lang && lang.startsWith("hi")) elCallCaption.setAttribute("lang", "hi");
+    else elCallCaption.removeAttribute("lang");
+  }
+
+  function showCallDelta() {
+    if (callDeltaTimer) clearTimeout(callDeltaTimer);
+    if (wasEscalated || lastFieldDeltas.length === 0) {
+      elCallDelta.hidden = true;
+      return;
+    }
+    elCallDelta.textContent = lastFieldDeltas.join(" · ");
+    elCallDelta.hidden = false;
+    callDeltaTimer = setTimeout(() => {
+      elCallDelta.hidden = true;
+    }, 3000);
+  }
+
+  function openCallSheet(open) {
+    elCallSheet.hidden = !open;
+    elCallBackdrop.hidden = !open;
+    elCallReportBtn.setAttribute("aria-expanded", String(open));
+    elCallFieldsPill.setAttribute("aria-expanded", String(open));
+  }
+
+  function updateCallTimer() {
+    const s = Math.floor((performance.now() - callStartedAt) / 1000);
+    elCallTimer.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function onCallFrame(buffer, rms) {
+    if (!callActive || !vad || callState !== "listening") return;
+    if (performance.now() < vad.ignoreUntil) return;
+
+    vad.frameCount += 1;
+    if (vad.frameCount % 3 === 0) {
+      // Orb breathes with the voice: scale 1.00 -> 1.14, updated about every 96 ms.
+      const scale = 1 + Math.min(0.14, rms * 2.5);
+      elCallOrbRing.style.transform = `scale(${(scale + 0.12).toFixed(3)})`;
+      elCallOrbCore.style.transform = `scale(${scale.toFixed(3)})`;
+    }
+
+    const threshold = Math.max(VAD_MIN_THRESHOLD, vad.floor * 3);
+    const loud = rms > threshold;
+
+    if (!vad.inSpeech) {
+      if (!loud) vad.floor = vad.floor * 0.95 + rms * 0.05;
+      vad.preroll.push(buffer);
+      if (vad.preroll.length > VAD_PREROLL_FRAMES) vad.preroll.shift();
+      vad.loudRun = loud ? vad.loudRun + 1 : 0;
+      if (vad.loudRun >= VAD_START_FRAMES) {
+        vad.inSpeech = true;
+        vad.chunks = vad.preroll.slice();
+        vad.preroll = [];
+        vad.speechFrames = vad.loudRun;
+        vad.quietRun = 0;
+        setCallCaption("…", { farmer: true });
+      }
+      return;
+    }
+
+    vad.chunks.push(buffer);
+    if (loud) {
+      vad.speechFrames += 1;
+      vad.quietRun = 0;
+    } else {
+      vad.quietRun += 1;
+    }
+
+    if (vad.quietRun >= VAD_END_SILENCE_FRAMES && vad.speechFrames < VAD_MIN_SPEECH_FRAMES) {
+      // A cough or a door bang, not a sentence.
+      const floor = vad.floor;
+      resetVad();
+      vad.floor = floor;
+      vad.ignoreUntil = 0;
+      setCallCaption("");
+      return;
+    }
+    if (vad.quietRun >= VAD_END_SILENCE_FRAMES || vad.chunks.length >= VAD_MAX_FRAMES) {
+      void sendCallTurn(vad.chunks);
+    }
+  }
+
+  async function sendCallTurn(chunks) {
+    const mySeq = callSeq;
+    const reqEpoch = sessionEpoch;
+    setCallState("thinking");
+    vad = null; // nothing is collected while thinking
+    const durationMs = chunks.length * FRAME_MS;
+
+    const fd = new FormData();
+    fd.append("audio_file", new Blob([mergeInt16Buffers(chunks)], { type: "application/octet-stream" }), "clip.pcm");
+    fd.append("lang", elLangSelect.value);
+    fd.append("isRawPcm", "true");
+    if (sessionId) fd.append("sessionId", sessionId);
+
+    const stale = () => !callActive || mySeq !== callSeq || reqEpoch !== sessionEpoch;
+    let payload = null;
+    try {
+      const resp = await fetch("/api/stt-clip", { method: "POST", body: fd });
+      if (resp.ok) payload = await resp.json();
+    } catch {
+      payload = null;
+    }
+    if (stale()) return;
+
+    const text = payload && payload.turn_final ? String(payload.turn_final.text || "").trim() : "";
+    if (!payload || !text) {
+      setCallCaption(payload ? t("callRetry") : t("offline"));
+      setCallState(callMuted ? "muted" : "listening");
+      return;
+    }
+
+    appendFarmerMessage(text, "call", durationMs);
+    setCallCaption(text, { farmer: true });
+
+    if (payload.state) {
+      renderSession(payload.state);
+      showCallDelta();
+      const reply = payload.state.reply;
+      if (reply && reply.text) {
+        setCallCaption(reply.text, { lang: reply.lang || "" });
+        await playReplyTts(reply, payload.state.sessionId);
+      }
+    }
+    if (!stale() && callState === "thinking") setCallState(callMuted ? "muted" : "listening");
+  }
+
+  function buildCallGraph(ctx, stream, mySeq) {
+    const source = ctx.createMediaStreamSource(stream);
+    const hp1 = ctx.createBiquadFilter();
+    hp1.type = "highpass";
+    hp1.frequency.value = 130;
+    hp1.Q.value = 0.707;
+    const hp2 = ctx.createBiquadFilter();
+    hp2.type = "highpass";
+    hp2.frequency.value = 130;
+    hp2.Q.value = 0.707;
+    const worklet = new AudioWorkletNode(ctx, "pcm-frames");
+    worklet.port.onmessage = (evt) => {
+      if (mySeq !== callSeq || !evt.data) return;
+      onCallFrame(evt.data.buffer, evt.data.rms || 0);
+    };
+    const silentGain = ctx.createGain();
+    silentGain.gain.value = 0;
+    source.connect(hp1);
+    hp1.connect(hp2);
+    hp2.connect(worklet);
+    worklet.connect(silentGain);
+    silentGain.connect(ctx.destination);
+    callNodes = [source, hp1, hp2, worklet, silentGain];
+  }
+
+  function releaseCallAudio() {
+    for (const node of callNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // Already disconnected
+      }
+      if (node.port) node.port.onmessage = null;
+    }
+    callNodes = [];
+    if (callStream) {
+      for (const tr of callStream.getTracks()) tr.stop();
+      callStream = null;
+    }
+    if (captureCtx && captureCtx.state === "running") captureCtx.suspend().catch(() => {});
+  }
+
+  async function startCall() {
+    if (callActive || isRecording || isSendingTurn || pendingVoiceTurn) return;
+    unlockMobileAudio();
+    primeCaptureCtxInGesture();
+    stopPlayback();
+
+    const mySeq = ++callSeq;
+    callActive = true;
+    callMuted = false;
+    vad = null;
+    elCallMute.setAttribute("aria-pressed", "false");
+    elCallMute.setAttribute("aria-label", "Mute mic");
+    setCallCaption("");
+    elCallDelta.hidden = true;
+    elCallAlert.hidden = !wasEscalated;
+    openCallSheet(false);
+    goTo("call");
+    setCallState("thinking");
+    elCallState.textContent = t("pttStarting");
+
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true, echoCancellation: true },
+      });
+      if (!callActive || mySeq !== callSeq) {
+        for (const tr of stream.getTracks()) tr.stop();
+        return;
+      }
+      callStream = stream;
+      let ctx = await ensureCaptureCtx(false);
+      try {
+        await loadWorklet(ctx);
+        if (!callActive || mySeq !== callSeq) return;
+        buildCallGraph(ctx, stream, mySeq);
+      } catch (err) {
+        if (!(ctx.sampleRate === 16000 && err && err.name === "NotSupportedError")) throw err;
+        ctx = await ensureCaptureCtx(true);
+        await loadWorklet(ctx);
+        if (!callActive || mySeq !== callSeq) return;
+        buildCallGraph(ctx, stream, mySeq);
+      }
+    } catch (err) {
+      if (stream && stream !== callStream) for (const tr of stream.getTracks()) tr.stop();
+      if (mySeq === callSeq && callActive) {
+        console.warn("Call mic failed:", err && err.name, err && err.message);
+        endCall({ navigate: true });
+        setStatus(captureErrorText(err));
+        openTypeBox();
+      }
+      return;
+    }
+
+    callStartedAt = performance.now();
+    updateCallTimer();
+    callTimerId = setInterval(updateCallTimer, 1000);
+    vibrate(25);
+    setCallState("listening");
+    try {
+      if (navigator.wakeLock) callWakeLock = await navigator.wakeLock.request("screen");
+    } catch {
+      callWakeLock = null;
+    }
+  }
+
+  function endCall({ navigate = true } = {}) {
+    if (!callActive) return;
+    callActive = false;
+    callSeq += 1;
+    vad = null;
+    releaseCallAudio();
+    stopPlayback();
+    if (callTimerId) clearInterval(callTimerId);
+    callTimerId = null;
+    if (callDeltaTimer) clearTimeout(callDeltaTimer);
+    openCallSheet(false);
+    if (callWakeLock) {
+      callWakeLock.release().catch(() => {});
+      callWakeLock = null;
+    }
+    vibrate(25);
+    if (navigate) goTo("chat");
+  }
+
+  function toggleCallMute() {
+    callMuted = !callMuted;
+    if (callStream) for (const tr of callStream.getAudioTracks()) tr.enabled = !callMuted;
+    elCallMute.setAttribute("aria-pressed", String(callMuted));
+    elCallMute.setAttribute("aria-label", callMuted ? "Unmute mic" : "Mute mic");
+    if (callMuted && callState === "listening") setCallState("muted");
+    else if (!callMuted && callState === "muted") setCallState("listening");
+  }
+
+  $("btn-live-call").addEventListener("click", () => void startCall());
+  $("call-end").addEventListener("click", () => endCall({ navigate: true }));
+  $("call-use-ptt").addEventListener("click", () => endCall({ navigate: true }));
+  elCallMute.addEventListener("click", toggleCallMute);
+  elCallOrb.addEventListener("click", () => {
+    if (callState === "speaking") stopPlayback();
+    else if (callState === "muted") toggleCallMute();
+  });
+  elCallReportBtn.addEventListener("click", () => openCallSheet(elCallSheet.hidden));
+  elCallFieldsPill.addEventListener("click", () => openCallSheet(elCallSheet.hidden));
+  elCallBackdrop.addEventListener("click", () => openCallSheet(false));
+  let sheetStartY = null;
+  elCallSheet.addEventListener("pointerdown", (e) => {
+    sheetStartY = e.clientY;
+  });
+  elCallSheet.addEventListener("pointerup", (e) => {
+    if (sheetStartY !== null && e.clientY - sheetStartY > 60) openCallSheet(false);
+    sheetStartY = null;
+  });
 
   // ---------- Event wiring ----------
   // One button: hold >= 350 ms then release = hold-to-talk; quick tap = latch on, tap again to send.
@@ -1510,9 +1773,8 @@
   });
 
   elLangSelect.addEventListener("change", () => {
-    closeSocket();
-    serviceChecked = false;
     applyCopy();
+    connectSttSocket(true);
   });
 
   elLedgerToggle.addEventListener("click", () => {
@@ -1533,8 +1795,7 @@
   $("btn-start-voice-log").addEventListener("click", () => {
     unlockMobileAudio();
     goTo("chat");
-    openTypeBox();
-    elTextInput.focus({ preventScroll: true });
+    elPttBtn.focus({ preventScroll: true });
   });
 
   $("btn-hero-officer").addEventListener("click", () => goTo("officer"));
@@ -1544,7 +1805,7 @@
   elReplayToggle.addEventListener("click", () => {
     const paused = elReplay.classList.toggle("is-paused");
     elReplayToggle.setAttribute("aria-pressed", String(paused));
-    elReplayToggle.textContent = paused ? "Replay illustration" : "Pause illustration";
+    elReplayToggle.textContent = paused ? "Play replay" : "Pause replay";
   });
   elTabOfficer.addEventListener("click", () => goTo("officer"));
   $("btn-alert-officer").addEventListener("click", () => goTo("officer"));
@@ -1563,255 +1824,38 @@
   $("btn-yes").addEventListener("click", () => void sendTextTurn("Haan, sahi hai"));
   $("btn-no").addEventListener("click", () => void sendTextTurn("Nahi"));
   $("btn-repeat").addEventListener("click", () => void sendTextTurn("Repeat"));
-  $("btn-new-report").addEventListener("click", () => { if (sessionState === "LOGGED" || !latestSession?.lastTurn || confirm("Start a new report? The current draft remains on the server.")) void startNewReport(); });
+  $("btn-new-report").addEventListener("click", () => void startNewReport());
 
   $("text-fallback-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const val = elTextInput.value;
-    if (!val.trim() || isSendingTurn || isRecording || pendingVoiceTurn || restInFlight > 0 || sessionStarting || sessionState === "LOGGED") return;
+    if (!val.trim() || isSendingTurn || isRecording || pendingVoiceTurn) return;
     elTextInput.value = "";
     void sendTextTurn(val);
   });
 
-  $("reset-demo-btn").hidden = true;
+  $("reset-demo-btn").addEventListener("click", async () => {
+    try {
+      await fetch("/api/reports/reset", { method: "POST" });
+    } catch {
+      setStatus(t("offline"));
+    }
+    await startNewReport();
+    await refreshOfficerLog();
+  });
 
   window.addEventListener("hashchange", applyView);
   window.addEventListener("popstate", applyView);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      endCall({ navigate: true });
       cancelRecording();
       stopPlayback();
     }
   });
 
-  // ---------- Call mode: hands-free turns on top of push-to-talk ----------
-  const elCall = $("call-screen");
-  const callLines = [];
-  const callSeen = new Set();
-  let inCall = false;
-  let callMuted = false;
-  let callState = "Ready";
-  let callLaunching = false;
-  let callTimer = null;
-  let callStartedAt = 0;
-  let starting = false;
-  let restInFlight = 0;
-  let heard = 0;
-  let quiet = 0;
-  let readChunks = 0;
-  let noiseFloor = 300;
-
-  function addCallLine(who, text, id) {
-    if (!inCall || !text || (id && callSeen.has(id))) return;
-    if (id) callSeen.add(id);
-    const name = who === "agent" ? "KisanLog" : "Farmer";
-    callLines.push(`${name}: ${text}`);
-    const li = document.createElement("li");
-    li.className = who;
-    const label = document.createElement("strong");
-    label.textContent = name;
-    li.append(label, document.createTextNode(text));
-    $("call-log").append(li);
-    li.scrollIntoView({ block: "end" });
-    $("call-partial").textContent = "";
-  }
-
-  function setCallPartial(text) {
-    if (inCall) $("call-partial").textContent = text || "";
-  }
-
-  // RMS of new mic frames against a slowly adapting wind-noise floor.
-  function detectPause() {
-    if (turnPcmChunks.length < readChunks) readChunks = 0;
-    for (; readChunks < turnPcmChunks.length; readChunks += 1) {
-      const pcm = new Int16Array(turnPcmChunks[readChunks]);
-      let sum = 0;
-      for (const v of pcm) sum += v * v;
-      const rms = Math.sqrt(sum / (pcm.length || 1));
-      if (rms > Math.max(600, noiseFloor * 2.5)) {
-        heard += 1;
-        quiet = 0;
-      } else {
-        quiet += 1;
-        noiseFloor = noiseFloor * 0.95 + rms * 0.05;
-      }
-    }
-    // Frames are 32 ms: about 0.25 s of speech followed by 1.3 s of pause.
-    return heard > 8 && quiet > 40;
-  }
-
-  function setCallState(state) {
-    callState = state;
-    $("call-state").textContent = state;
-  }
-
-  async function callTick() {
-    if (!inCall) return;
-    const secs = callStartedAt ? Math.floor((Date.now() - callStartedAt) / 1000) : 0;
-    $("call-time").textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2,"0")}`;
-    const thinking = Boolean(pendingVoiceTurn) || isSendingTurn || restInFlight > 0 || ttsLoading;
-    const next = isAgentSpeaking ? "Speaking" : thinking ? "Processing" : callMuted ? "Muted" : micLive && isRecording ? "Listening" : "Connecting";
-    if (next !== callState) setCallState(next);
-    $("call-send").textContent = isAgentSpeaking || ttsLoading ? "Stop agent audio" : "Done speaking";
-    $("call-send").disabled = !isRecording && !isAgentSpeaking && !ttsLoading;
-    if (isRecording) {
-      if (detectPause()) void stopRecording();
-      else if (micLive && heard <= 8 && performance.now() - recordStartedAt > 15000) {
-        cancelRecording(); callMuted = true;
-        $("call-notice").textContent = "No speech heard. Unmute when you are ready, or type below.";
-        $("call-mute").textContent = "Unmute mic"; $("call-mute").setAttribute("aria-pressed","true");
-        setCallState("Muted");
-      }
-      return;
-    }
-    if (starting || thinking || isAgentSpeaking || callMuted || sessionStarting) return;
-    if (sessionState === "LOGGED") { finishCall("Report saved on this server."); return; }
-    starting = true; heard = 0; quiet = 0; readChunks = 0;
-    await startRecording();
-    starting = false;
-  }
-
-  function openCall() {
-    goTo("chat");
-    if (!elCall.open) elCall.showModal();
-    $("call-preflight").hidden = false;
-    $("call-active").hidden = true;
-    $("call-start").disabled = false;
-    $("call-start").textContent = sessionState === "LOGGED" ? "New voice report" : "Start voice session";
-    $("call-notice").textContent = "";
-    $("call-time").textContent = "0:00";
-    $("call-end").textContent = "Close";
-    $("call-send").hidden = true; $("call-mute").hidden = true;
-    $("call-save").hidden = true; $("call-new").hidden = true;
-    setCallState("Ready");
-    $("call-start").focus();
-  }
-
-  async function startCall() {
-    if (callLaunching || inCall) return;
-    callLaunching = true; inCall = true; callMuted = false;
-    callStartedAt = 0; $("call-start").disabled = true;
-    $("call-end").textContent = "End call";
-    setCallState("Connecting");
-    unlockMobileAudio(); primeCaptureCtxInGesture();
-    try {
-      await checkServices();
-      if (!inCall || !elCall.open) return;
-      if (!voiceConfigured) throw new Error("Speech is not configured for this server. Use Type instead.");
-      if (sessionState === "LOGGED") { if (!await startNewReport()) throw new Error("Could not start a report. Try again."); }
-      else if (!await ensureSession()) throw new Error("Could not connect. Try again.");
-      if (!inCall) return;
-      // Refresh a preserved draft after a cancelled request without starting a new report.
-      const response = await apiFetch(`/api/session/${encodeURIComponent(sessionId)}`, {}, 10000);
-      if (!response.ok) throw new Error("This session expired. Close and choose New report.");
-      const snapshot = await response.json();
-      if (!inCall) return;
-      callLines.length = 0; callSeen.clear(); $("call-log").replaceChildren();
-      $("call-partial").textContent = "";
-      renderSession(snapshot);
-      if (!inCall) return;
-      $("call-preflight").hidden = true; $("call-active").hidden = false;
-      $("call-send").hidden = false; $("call-mute").hidden = false;
-      $("call-mute").textContent = "Mute mic"; $("call-mute").setAttribute("aria-pressed","false");
-      callStartedAt = Date.now();
-      connectSttSocket(true);
-      void playReplyTts(lastReply, sessionId);
-      clearInterval(callTimer); callTimer = setInterval(() => void callTick(), 150);
-      updateSaveButton();
-    } catch (error) { if (inCall) finishCall(error.message || "Connection failed. Try typing instead.", "Error"); }
-    finally { callLaunching = false; }
-  }
-
-  function finishCall(message, state = "Ended") {
-    inCall = false; starting = false;
-    clearInterval(callTimer); callTimer = null;
-    releaseSessionResources();
-    setCallState(state);
-    $("call-notice").textContent = message;
-    $("call-partial").textContent = "";
-    $("call-send").hidden = true; $("call-mute").hidden = true;
-    $("call-end").textContent = "Close";
-    $("call-save").hidden = callLines.length === 0;
-    $("call-new").hidden = sessionState !== "LOGGED";
-    $("call-start").disabled = false;
-    setStatus(state === "Error" ? message : sessionState === "LOGGED" ? "Report saved." : "Ended · draft kept on this server");
-  }
-
-  for (const id of ["btn-call","btn-hero-call","header-talk","final-talk"]) $(id).addEventListener("click", openCall);
-  $("call-start").addEventListener("click", () => void startCall());
-  $("call-type-entry").addEventListener("click", () => { if (inCall) finishCall("Voice ended. Continue by typing."); elCall.close(); openTypeBox(); elTextInput.focus(); });
-  $("call-end").addEventListener("click", () => {
-    if (inCall) finishCall("Session ended. Unconfirmed details remain a draft. If a save was processing, reopen the session to check its result.");
-    else elCall.close();
-  });
-  $("call-mute").addEventListener("click", () => {
-    callMuted = !callMuted;
-    if (callMuted) cancelRecording();
-    $("call-mute").textContent = callMuted ? "Unmute mic" : "Mute mic";
-    $("call-mute").setAttribute("aria-pressed",String(callMuted));
-    $("call-notice").textContent = callMuted ? "Microphone off. The current unsent clip was discarded. You can type below." : "";
-    if (!isAgentSpeaking) setCallState(callMuted ? "Muted" : "Connecting");
-  });
-  $("call-send").addEventListener("click", () => {
-    if (isAgentSpeaking || ttsLoading) stopPlayback(); else void stopRecording();
-  });
-  $("stop-audio").addEventListener("click",stopPlayback);
-  $("call-confirm").addEventListener("click", () => { if (!$("call-confirm").disabled) void sendTextTurn("Haan, sahi hai"); });
-  $("call-text").addEventListener("focus", () => {
-    if (!inCall) return;
-    callMuted = true; cancelRecording();
-    $("call-mute").textContent = "Unmute mic"; $("call-mute").setAttribute("aria-pressed","true");
-    setCallState("Muted");
-  });
-  $("call-text-form").addEventListener("submit", async (event) => {
-    event.preventDefault(); const input = $("call-text"); const value = input.value;
-    if (!value.trim() || $("call-text-send").disabled) return;
-    if (await sendTextTurn(value)) input.value = "";
-  });
-  $("call-new").addEventListener("click", async () => { if (await startNewReport()) openCall(); });
-  elCall.addEventListener("cancel", () => { if (inCall) finishCall("Session ended. Draft kept on this server."); });
-  elCall.addEventListener("close", () => { if (inCall) finishCall("Session ended. Draft kept on this server."); });
-  window.addEventListener("pagehide", () => { if (inCall) finishCall("Session ended."); else releaseSessionResources(); });
-  window.addEventListener("offline", () => failVoice("You are offline. Capture stopped; your current report is kept."));
-  $("call-save").addEventListener("click", () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([callLines.join("\n")], { type: "text/plain" }));
-    a.download = "kisanlog-call.txt";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && inCall) finishCall("Call ended");
-  });
-
   registerServiceWorker();
   applyCopy();
   applyView();
-})();
-
-(() => {
-  "use strict";
-  const fields = [["Crop","Paddy"],["Sowing date","1 November 2026"],["Growth stage","Tillering"],["Symptom","Yellow leaves"],["Area affected","2 acres"],["Since when","2 weeks"]];
-  const instructions = ["Start by filling the report from this example.", "All six details are filled. Now correct only the area.", "Area corrected to 5 acres. The other five details are unchanged.", "Review all six details. Nothing has been saved.", "Example confirmed locally. No report was saved to the server."];
-  const actions = ["1. Fill example report", "2. Change area to 5 acres", "3. Review the details", "4. Confirm example", "Example complete"];
-  let step = 0;
-  const $ = (id) => document.getElementById(id);
-  function render() {
-    $("demo-fields").replaceChildren();
-    fields.forEach(([label,value],i) => {
-      const wrap = document.createElement("div");
-      const dt = document.createElement("dt"); dt.textContent = label;
-      const dd = document.createElement("dd"); dd.textContent = step ? value : "Not provided yet";
-      if (i === 4 && step >= 2) { wrap.className = "corrected"; const old = document.createElement("del"); old.textContent = "2 acres"; dd.replaceChildren(old,document.createTextNode(" → 5 acres · Corrected")); }
-      wrap.append(dt,dd); $("demo-fields").append(wrap);
-    });
-    $("demo-status").textContent = ["Not started","6 / 6 details","Area corrected","Ready to confirm","Example confirmed"][step];
-    $("demo-instruction").textContent = instructions[step];
-    $("demo-next").textContent = actions[step]; $("demo-next").disabled = step === 4;
-  }
-  $("demo-next").addEventListener("click",() => { step = Math.min(4,step + 1); render(); });
-  $("demo-reset").addEventListener("click",() => { step = 0; render(); });
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  function pauseForPreference() { if (motion.matches) { $("replay").classList.add("is-paused"); $("replay-toggle").setAttribute("aria-pressed","true"); $("replay-toggle").textContent = "Replay illustration"; } }
-  motion.addEventListener("change", pauseForPreference); pauseForPreference(); render();
+  void startNewReport();
 })();
