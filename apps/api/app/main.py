@@ -189,6 +189,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     officer_router, require_officer = officer_auth(cfg.OFFICER_PASSWORD)
     app.include_router(officer_router)
+
+    @app.get("/api/officer/demo-hint")
+    async def officer_demo_hint() -> dict[str, str | None]:
+        # Off by default. Set OFFICER_SHOW_PASSWORD=1 for a judged demo; the password stays out of git.
+        pw = cfg.OFFICER_PASSWORD.strip()
+        show = cfg.OFFICER_SHOW_PASSWORD and len(pw) >= 10
+        return {"password": pw if show else None}
     officer_only = [Depends(require_officer)]
 
     @app.get("/api/metrics", response_model=MetricsResponse, dependencies=officer_only)
@@ -385,6 +392,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/audio-worklet.js": ("audio-worklet.js", "application/javascript; charset=utf-8"),
         "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
         "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+        "/robots.txt": ("robots.txt", "text/plain; charset=utf-8"),
+        "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8"),
         "/styles.css": ("styles.css", "text/css; charset=utf-8"),
         "/claude-motion.css": ("claude-motion.css", "text/css; charset=utf-8"),
         "/minimal.css": ("minimal.css", "text/css; charset=utf-8"),

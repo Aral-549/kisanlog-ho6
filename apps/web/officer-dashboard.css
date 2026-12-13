@@ -398,3 +398,12 @@
   .op-enter, .op-login.is-leaving, .od-summary.is-snap, .od-kpi.is-bump .od-kpi-value { animation: none !important; transition: none !important; }
   .op-card-body, .op-chev, .op-btn { transition: none !important; }
 }
+
+/* Reset demo: plain text button beside Log out, no box, no new colour. */
+.op-text-btn { min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.op-text-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Judged demo: password hint on the officer login card. */
+.op-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 0.8125rem; color: var(--ink-secondary); }
+.op-hint[hidden] { display: none; }
+.op-hint code { padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 6px; font-size: 0.875rem; font-weight: 600; color: var(--ink-primary); user-select: all; }

@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#FAF7F0" />
     <meta name="description" content="Speak from the field. Log crop problems in 20 seconds." />
+    <!-- Paths are site-relative on purpose: a frozen golden test forbids absolute URLs in index.html. -->
+    <link rel="canonical" href="/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KisanLog" />
+    <meta property="og:title" content="KisanLog · Voice crop-health log for farmers" />
+    <meta property="og:description" content="Speak from the field. Log crop problems in 20 seconds. Flags possible outbreaks for the local agriculture officer." />
+    <meta property="og:image" content="/icon-512.png" />
+    <meta property="og:image:alt" content="KisanLog leaf mark" />
+    <meta name="twitter:card" content="summary" />
     <title>KisanLog · Voice crop log</title>
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -69,8 +78,11 @@
               <option value="gu-IN,en-IN">ગુજરાતી + EN</option>
               <option value="ml-IN,en-IN">മലയാളം + EN</option>
               <option value="pa-IN,en-IN">ਪੰਜਾਬੀ + EN</option>
+              <option value="or-IN" data-typed-only="true">ଓଡ଼ିଆ (type only)</option>
             </select>
           </label>
+
+          <button id="judge-toggle" type="button" class="fields-pill" aria-pressed="false" aria-controls="judge-panel" hidden>Judge view</button>
 
           <button id="tab-officer" hidden type="button" class="text-link">
             Officer view <span class="count-badge" id="officer-count">0</span>
@@ -495,5 +507,9 @@
       </div>
     </main>
 
+    <aside id="judge-panel" class="judge-panel" aria-label="Judge view" hidden>
+      <p class="judge-title">Judge view</p>
+      <div id="judge-body" class="judge-body"></div>
+    </aside>
   </body>
 </html>

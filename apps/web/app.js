@@ -83,6 +83,8 @@ const bootKisanLog = () => {
       mute: "Mute",
       unmute: "Unmute",
       endCallLabel: "End",
+      typedOnly: "Odia has no voice support yet. Please type your report.",
+      typedOnlyPlaceholder: "Type in Odia…",
     },
     hi: {
       pttIdle: "बोलने के लिए दबाएँ",
@@ -133,6 +135,8 @@ const bootKisanLog = () => {
       mute: "म्यूट",
       unmute: "माइक चालू",
       endCallLabel: "खत्म",
+      typedOnly: "ओड़िया में आवाज़ अभी उपलब्ध नहीं है। कृपया टाइप करें।",
+      typedOnlyPlaceholder: "ओड़िया में टाइप करें…",
     },
   };
 
@@ -187,6 +191,7 @@ const bootKisanLog = () => {
   let wasEscalated = false;
   let wasConfirming = false;
   let lastFieldDeltas = [];
+  let lastShakyKey = "";
 
   // Live call (hands-free) state
   let callActive = false;
@@ -289,6 +294,8 @@ const bootKisanLog = () => {
   const uiLang = () => (elLangSelect.value.startsWith("hi") ? "hi" : "en");
   const t = (key) => COPY[uiLang()][key] || COPY.en[key] || key;
   const speechLang = () => elLangSelect.value.split(",")[0] || "hi-IN";
+  // Languages without Gnani speech (Odia) are typed text only: no mic, no call, no TTS.
+  const isTypedOnly = () => Boolean(elLangSelect.selectedOptions[0]?.dataset.typedOnly);
   const vibrate = (pattern) => {
     if (typeof navigator.vibrate === "function") navigator.vibrate(pattern);
   };
@@ -399,7 +406,7 @@ const bootKisanLog = () => {
     elCallAlert.textContent = t("alertTitle");
     elViewCall.lang = lang;
     elListenLabel.textContent = t("listening");
-    elTextInput.placeholder = t("placeholder");
+    elTextInput.placeholder = isTypedOnly() ? t("typedOnlyPlaceholder") : t("placeholder");
     $("report-title-text").textContent = lang === "hi" ? "रिपोर्ट" : "Crop report";
     $("report-of").textContent = lang === "hi" ? "/6" : " of 6";
     $("call-use-ptt").textContent = t("usePtt");
@@ -438,7 +445,8 @@ const bootKisanLog = () => {
 
   function refreshPttLabel() {
     let label = t("pttIdle");
-    if (isRecording && !micLive) label = t("pttStarting");
+    if (isTypedOnly()) label = t("typedOnly");
+    else if (isRecording && !micLive) label = t("pttStarting");
     else if (isRecording) label = tapLatched ? t("pttTap") : t("pttHold");
     else if (isAgentSpeaking) label = t("speaking");
     elPttLabel.textContent = label;
@@ -748,6 +756,7 @@ const bootKisanLog = () => {
         if (token === playToken) setSpeakingState(false);
       };
       src.start(0);
+      markReplyAudioStart();
       return true;
     } catch {
       return false;
@@ -755,7 +764,7 @@ const bootKisanLog = () => {
   }
 
   async function playReplyTts(reply, targetSessionId) {
-    if (!reply || !reply.text) return;
+    if (!reply || !reply.text || isTypedOnly()) return;
     lastReply = reply;
     if (isRecording) return;
     stopPlayback();
@@ -801,6 +810,7 @@ const bootKisanLog = () => {
     activePlayer = audio;
     try {
       await audio.play();
+      markReplyAudioStart();
     } catch {
       activePlayer = null;
       await fallback();
@@ -833,6 +843,7 @@ const bootKisanLog = () => {
     let filledCount = 0;
     const nextFieldValues = {};
     const fieldDeltas = [];
+    const shakySet = new Set(session.shakyFields || []);
 
     for (const [key] of FIELD_ORDER) {
       const fv = session.report[key] || { missing: true };
@@ -850,6 +861,8 @@ const bootKisanLog = () => {
       card.className = "field-card";
       if (fv.missing) card.classList.add("missing");
       if (wasUpdated) card.classList.add("changed", "flash-turmeric");
+      const isShaky = shakySet.has(key) && !fv.missing;
+      if (isShaky) card.classList.add("shaky");
 
       const headRow = document.createElement("div");
       headRow.className = "field-head-row";
@@ -879,6 +892,21 @@ const bootKisanLog = () => {
       }
       card.appendChild(headRow);
       card.appendChild(valEl);
+      if (isShaky) {
+        const row = document.createElement("div");
+        row.className = "field-check-row";
+        const msg = document.createElement("span");
+        msg.className = "field-check-pill";
+        msg.textContent = "Please check";
+        const fix = document.createElement("button");
+        fix.type = "button";
+        fix.className = "field-fix-btn";
+        fix.textContent = "Fix";
+        fix.dataset.fixField = key;
+        row.appendChild(msg);
+        row.appendChild(fix);
+        card.appendChild(row);
+      }
 
       if (!fv.missing && fv.raw && fv.raw !== curDisp) {
         const rawEl = document.createElement("div");
@@ -891,6 +919,13 @@ const bootKisanLog = () => {
 
     prevFieldValues = nextFieldValues;
     lastFieldDeltas = fieldDeltas;
+    // The report card is collapsed by default; open it when a new doubtful value needs a look.
+    const shakyKey = [...shakySet].filter((k) => !(session.report[k] || { missing: true }).missing).join(",");
+    if (shakyKey && shakyKey !== lastShakyKey) {
+      elReportBody.setAttribute("data-open", "true");
+      elReportToggle.setAttribute("aria-expanded", "true");
+    }
+    lastShakyKey = shakyKey;
     elReportCount.textContent = String(filledCount);
     elReportCard.hidden = filledCount === 0;
     if (fieldDeltas.length) {
@@ -918,6 +953,103 @@ const bootKisanLog = () => {
     wasConfirming = confirming;
   }
 
+  // ---------- Tap "Fix" on a doubtful value ----------
+  const FIX_PHRASES = {
+    crop: "crop is wrong", sowing_date: "sowing date is wrong", growth_stage: "growth stage is wrong",
+    symptom: "symptom is wrong", area_affected: "area is wrong", since_when: "since when is wrong",
+  };
+  elFieldsGrid.addEventListener("click", (ev) => {
+    const btn = ev.target instanceof Element ? ev.target.closest("[data-fix-field]") : null;
+    if (!btn) return;
+    const phrase = FIX_PHRASES[btn.dataset.fixField];
+    if (phrase) void sendTextTurn(phrase);
+  });
+
+  // ---------- Judge view: transcript, fields, matched rule, latency ----------
+  let turnStartAt = null; // speech end (voice) or send (text)
+  let judgeLatency = { replyTextMs: null, audioMs: null, serverMs: null };
+  let judgeSession = null;
+  const elJudgeToggle = $("judge-toggle");
+  const elJudgePanel = $("judge-panel");
+  const elJudgeBody = $("judge-body");
+
+  function markTurnStart(offsetMs = 0) {
+    // offsetMs back-dates the mark (live call: VAD fires after the trailing silence window).
+    turnStartAt = performance.now() - offsetMs;
+    judgeLatency = { replyTextMs: null, audioMs: null, serverMs: null };
+  }
+
+  function markReplyText(session) {
+    if (turnStartAt == null) return;
+    judgeLatency.replyTextMs = Math.round(performance.now() - turnStartAt);
+    judgeLatency.serverMs = session && session.processingMs != null ? session.processingMs : null;
+  }
+
+  function markReplyAudioStart() {
+    if (turnStartAt == null) return;
+    judgeLatency.audioMs = Math.round(performance.now() - turnStartAt);
+    turnStartAt = null;
+    renderJudge();
+  }
+
+  function judgeRow(label, value) {
+    const row = document.createElement("div");
+    row.className = "judge-row";
+    const k = document.createElement("span");
+    k.className = "judge-k";
+    k.textContent = label;
+    const v = document.createElement("span");
+    v.className = "judge-v";
+    v.textContent = value;
+    row.appendChild(k);
+    row.appendChild(v);
+    return row;
+  }
+
+  function renderJudge(session) {
+    if (session) judgeSession = session;
+    if (!elJudgePanel || elJudgePanel.hidden || !judgeSession) return;
+    const s = judgeSession;
+    const turn = s.lastTurn || {};
+    const esc = (s.report && s.report.escalation) || {};
+    const fmt = (ms) => (ms == null ? "—" : `${ms} ms`);
+    elJudgeBody.replaceChildren(
+      judgeRow("Heard", turn.transcriptRaw || "—"),
+      judgeRow("Normalized", turn.transcriptNormalized || "—"),
+      judgeRow("Intent", turn.intent || "—"),
+      judgeRow("Changed", (s.changedFields || []).join(", ") || "—"),
+      judgeRow("Doubtful", (s.shakyFields || []).join(", ") || "—"),
+      judgeRow("Escalate", esc.escalate ? `YES (${esc.level || "?"})` : "no"),
+      judgeRow(
+        "Matched rule",
+        (esc.matchedRules || []).map((r) => `${r.ruleId}${r.evidence ? ` “${r.evidence}”` : ""}`).join(" · ") || "—",
+      ),
+      judgeRow("Server", fmt(judgeLatency.serverMs)),
+      judgeRow("Speech end → reply text", fmt(judgeLatency.replyTextMs)),
+      judgeRow("Speech end → reply audio", fmt(judgeLatency.audioMs)),
+    );
+    for (const [key, label] of FIELD_ORDER) {
+      const fv = (s.report && s.report[key]) || { missing: true };
+      elJudgeBody.appendChild(
+        judgeRow(label, fv.missing ? "—" : `${fv.display || fv.value} (conf ${fv.confidence ?? "?"})`),
+      );
+    }
+  }
+
+  function setJudge(open) {
+    elJudgePanel.hidden = !open;
+    elJudgeToggle.setAttribute("aria-pressed", String(open));
+    renderJudge();
+  }
+  if (elJudgeToggle && elJudgePanel) {
+    elJudgeToggle.addEventListener("click", () => setJudge(elJudgePanel.hidden));
+    if (new URLSearchParams(location.search).get("judge") === "1") {
+      elJudgeToggle.hidden = false; // demo aid: shown only when opened with ?judge=1
+      setJudge(true);
+    }
+  }
+  window.__kisanJudge = () => ({ latency: { ...judgeLatency }, session: judgeSession });
+
   function renderSession(session, { suppressInitialGreeting = false } = {}) {
     if (!session) return;
     sessionId = session.sessionId;
@@ -930,6 +1062,8 @@ const bootKisanLog = () => {
       if (!skipGreeting) appendAssistantMessage(session);
     }
 
+    markReplyText(session);
+    renderJudge(session);
     renderEscalation(session.report.escalation);
     renderFields(session);
     updateSaveButton();
@@ -1232,6 +1366,19 @@ const bootKisanLog = () => {
 
   function connectSttSocket(forceReconnect = false) {
     if (simulateBadSignal) return;
+    if (isTypedOnly()) {
+      // No speech service for this language: keep no socket open.
+      if (ws) {
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+      }
+      ws = null;
+      wsReady = false;
+      return;
+    }
     if (ws && !forceReconnect && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -1340,6 +1487,10 @@ const bootKisanLog = () => {
   }
 
   function autoPlayReply(reply, sid) {
+    if (isTypedOnly()) {
+      if (reply) lastReply = reply;
+      return;
+    }
     // Never talk over an open mic; the Listen button still plays it later.
     if (!reply || isRecording) {
       if (reply) lastReply = reply;
@@ -1694,6 +1845,7 @@ const bootKisanLog = () => {
 
   async function stopRecording() {
     if (!isRecording) return;
+    markTurnStart();
     const elapsedMs = performance.now() - recordStartedAt;
     lastTurnDurationMs = Math.round(elapsedMs);
     vibrate(25);
@@ -2126,6 +2278,7 @@ const bootKisanLog = () => {
     updateSaveButton();
     unlockMobileAudio();
     setStatus(t("thinking"));
+    markTurnStart();
     farmerRow = reuseRow || appendFarmerMessage(trimmed, "text");
     showThinkingBubble();
     const turnSessionId = sessionId;
@@ -2414,6 +2567,7 @@ const bootKisanLog = () => {
       return;
     }
     if (vad.quietRun >= VAD_END_SILENCE_FRAMES || vad.chunks.length >= VAD_MAX_FRAMES) {
+      markTurnStart(vad.quietRun * FRAME_MS);
       void sendCallTurn(vad.chunks);
     }
   }
@@ -2699,8 +2853,23 @@ const bootKisanLog = () => {
     }
   });
 
+  function applyTypedOnlyMode() {
+    const typed = isTypedOnly();
+    for (const b of [elPttBtn, $("btn-live-call")]) {
+      if (!b) continue;
+      b.disabled = typed;
+      b.classList.toggle("typed-only", typed);
+    }
+    if (typed) {
+      stopPlayback();
+      elTextForm.hidden = false;
+    }
+    refreshPttLabel();
+  }
+
   elLangSelect.addEventListener("change", () => {
     applyCopy();
+    applyTypedOnlyMode();
     connectSttSocket(true);
   });
 

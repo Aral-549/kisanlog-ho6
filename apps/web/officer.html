@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#FAF7F0" />
   <title>KisanLog · Officer Portal</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="canonical" href="https://kisanlog-ho6.vercel.app/officer" />
   <script src="/theme-init.js"></script>
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/claude-motion.css" />
@@ -50,6 +52,11 @@
         </span>
       </label>
       <small id="login-error" class="ks-error" role="alert"></small>
+      <p id="login-hint" class="op-hint" hidden>
+        <span>Judges: demo password</span>
+        <code id="login-hint-pw"></code>
+        <button id="login-hint-use" type="button" class="op-text-btn">Use it</button>
+      </p>
 
       <button id="ks-submit" type="submit" class="ks-primary" data-state="idle">
         <span class="ks-state ks-s-label">Sign in</span>
@@ -73,11 +80,11 @@
           <button id="seed-demo-btn" type="button" class="op-btn">Seed demo reports</button>
           <button id="enable-alerts" type="button" class="op-btn" aria-pressed="false">Turn on alerts</button>
           <button id="logout" type="button" class="op-btn">Log out</button>
+          <button id="reset-demo-btn" type="button" class="op-text-btn">Reset demo</button>
         </div>
       </div>
 
       <div id="demo-bar" class="op-demo" hidden>
-        <button id="reset-demo-btn" type="button" class="op-btn">Reset demo</button>
         <button id="simulate-btn" type="button" class="op-btn op-btn-primary">Simulate live farmer log</button>
       </div>
 
