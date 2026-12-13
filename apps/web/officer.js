@@ -72,6 +72,7 @@
   /* ---------- show / hide ---------- */
   function show(signedIn) {
     const wrap = $("login-wrap");
+    $("op-topbar").hidden = !signedIn; // signed out: only the login card and its Back to home link
     if (signedIn) {
       wrap.classList.remove("is-open", "is-leaving"); wrap.hidden = true;
       if (!shown) { $("dashboard").hidden = false; $("dashboard").classList.add("op-enter"); shown = true; }
@@ -182,10 +183,12 @@
     const keys = flagged.map((r) => r.reportId || r.id || r.sessionId || r.farmerRef);
     const fresh = known ? keys.filter((k) => !known.has(k)).length : 0;
     known = new Set([...(known || []), ...keys]);
-    if (fresh) ping(fresh);
+    if (fresh && !seeding) ping(fresh);
     $("status").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     if (window.OfficerDashboard) window.OfficerDashboard.setLogs(reports, { clusters });
     renderQueue(reports, clusters);
+    paintBadge(reports);
+    if (!reports.length && !autoSeeded && !seeding) { autoSeeded = true; void seedDemo(); }
     return true;
   }
   async function start() { if ((await load()) && !timer) timer = setInterval(load, 10000); }
@@ -264,8 +267,9 @@
   });
   $("search").addEventListener("input", filter);
 
-  /* ---------- demo tools (only with /officer?demo=1) ---------- */
+  /* ---------- demo seeding ---------- */
   // Synthetic farmers go through the real pipeline (reset -> turn-text); nothing is faked client-side.
+  // Runs automatically once per page load when a signed-in officer sees zero reports, and from the Seed button.
   const DEMO_FARMERS = [
     ["SYN-BLOCK-A", ["Mere dhan ke patte peele ho rahe hain, 2 acre mein, 1 hafte se", "Nahi, teen acre"]],
     ["SYN-BLOCK-A", ["Dhan mein patte peele pad gaye hain, 1 acre mein, 5 din se"]],
@@ -274,6 +278,7 @@
     ["SYN-BLOCK-B", ["Tamatar ke paudhe murjha rahe hain, aadha acre mein, 3 din se"]],
     ["SYN-BLOCK-C", ["Gehun ke patton par bhure dhabbe hain, 3 acre mein, 10 din se", "Nahi, chaar acre"]],
     ["SYN-BLOCK-C", ["Aloo ke patton par kaale dhabbe hain, 1 acre mein, 1 hafte se"]],
+    ["SYN-BLOCK-C", ["Tamatar ke paudhe murjha rahe hain, 1 acre mein, 2 din se"]],
   ];
   // Held back on purpose: the second Block B pest log forms a NEW cluster live (ripple + KPI roll).
   const SIM_QUEUE = [
@@ -289,6 +294,7 @@
       const r0 = await post("/api/session/reset", { lang: "hi-IN", block });
       if (!r0.ok) throw new Error(String(r0.status));
       const s = await r0.json();
+      seeded.add(s.sessionId); saveSeeded();
       let lost = false;
       for (const text of turns) {
         const r = await post("/api/turn-text", { sessionId: s.sessionId, requestId: crypto.randomUUID(), text, lang: "hi-IN" });
@@ -300,21 +306,47 @@
     throw new Error("409");
   }
   function busy(btn, label, on) { btn.disabled = on; if (label) btn.textContent = label; }
+
+  /* Demo badge: remember which sessions the seeder created (this browser only), so the badge shows
+     exactly while a listed report came from it. Reports themselves always come from the server. */
+  const SEEDED_KEY = "kisanlog-demo-sessions";
+  const seeded = new Set((() => { try { const a = JSON.parse(localStorage.getItem(SEEDED_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })());
+  const saveSeeded = () => { try { localStorage.setItem(SEEDED_KEY, JSON.stringify([...seeded])); } catch { /* storage blocked */ } };
+  let seeding = false;
+  let autoSeeded = false; // the empty-dashboard auto-seed runs once per page load
+  function paintBadge(reports) {
+    if (!seeding) { // a session can exist before its report does, so only prune between runs
+      const live = new Set(reports.map((r) => r.sessionId));
+      let changed = false;
+      for (const id of [...seeded]) if (!live.has(id)) { seeded.delete(id); changed = true; }
+      if (changed) saveSeeded();
+    }
+    $("demo-badge").hidden = !reports.some((r) => seeded.has(r.sessionId));
+  }
+  async function seedDemo() {
+    if (seeding) return;
+    seeding = true;
+    const btn = $("seed-demo-btn");
+    busy(btn, null, true);
+    let done = 0;
+    try {
+      for (const [block, turns] of DEMO_FARMERS) {
+        btn.textContent = "Seeding " + (done + 1) + " of " + DEMO_FARMERS.length + "…";
+        await runFarmer(block, turns); done += 1; await load();
+      }
+      seeding = false;
+      await load();
+      btn.textContent = "Demo reports seeded";
+      setTimeout(() => busy(btn, "Seed demo reports", false), 2500);
+    } catch {
+      seeding = false;
+      busy(btn, done ? "Seeded " + done + ", then failed · retry" : "Could not seed · retry", false);
+    }
+  }
+  $("seed-demo-btn").addEventListener("click", () => void seedDemo());
   if (DEMO) {
     $("demo-bar").hidden = false;
-    const loadBtn = $("load-demo-btn"), resetBtn = $("reset-demo-btn"), simBtn = $("simulate-btn");
-    loadBtn.addEventListener("click", async () => {
-      busy(loadBtn, null, true);
-      let done = 0;
-      try {
-        for (const [block, turns] of DEMO_FARMERS) {
-          loadBtn.textContent = "Loading " + (done + 1) + " of " + DEMO_FARMERS.length + "…";
-          await runFarmer(block, turns); done += 1; await load();
-        }
-        loadBtn.textContent = "Demo reports loaded";
-        setTimeout(() => busy(loadBtn, "Load demo reports", false), 2500);
-      } catch { busy(loadBtn, done ? "Loaded " + done + ", then failed · retry" : "Could not load · retry", false); }
-    });
+    const resetBtn = $("reset-demo-btn"), simBtn = $("simulate-btn");
     resetBtn.addEventListener("click", async () => {
       busy(resetBtn, null, true);
       try { const r = await post("/api/reports/reset", {}); if (!r.ok) throw new Error(String(r.status)); simIdx = 0; await load(); toast("Demo reports cleared."); } catch { toast("Could not reset. Try again."); }

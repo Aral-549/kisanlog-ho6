@@ -12,6 +12,9 @@
     <link rel="stylesheet" href="/claude-motion.css" />
     <link rel="stylesheet" href="/officer-dashboard.css" />
     <link rel="stylesheet" href="/minimal.css" />
+    <!-- Sync on purpose: app.js applies the saved theme before first paint, then boots on DOMContentLoaded.
+         The page keeps exactly one script tag (golden test), so there is no separate theme script here. -->
+    <script src="/app.js"></script>
   </head>
   <body class="in-home">
     <div class="splash" aria-hidden="true">
@@ -492,6 +495,5 @@
       </div>
     </main>
 
-    <script src="/app.js" defer></script>
   </body>
 </html>

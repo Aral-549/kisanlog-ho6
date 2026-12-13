@@ -388,6 +388,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/styles.css": ("styles.css", "text/css; charset=utf-8"),
         "/claude-motion.css": ("claude-motion.css", "text/css; charset=utf-8"),
         "/minimal.css": ("minimal.css", "text/css; charset=utf-8"),
+        "/theme-init.js": ("theme-init.js", "application/javascript; charset=utf-8"),
         "/claude-motion.js": ("claude-motion.js", "application/javascript; charset=utf-8"),
         "/officer-dashboard.css": ("officer-dashboard.css", "text/css; charset=utf-8"),
         "/officer-dashboard.js": ("officer-dashboard.js", "application/javascript; charset=utf-8"),

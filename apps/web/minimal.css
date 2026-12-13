@@ -7,6 +7,10 @@
 
 /* ---------- Top bar: Back, KisanLog, language, avatar ---------- */
 html, body { overflow-x: clip; }
+/* styles.css hard-codes a light rgba here; follow the theme tokens instead (set before first paint by app.js / theme-init.js) */
+.topbar { background: var(--bg-page); background: color-mix(in srgb, var(--bg-page) 92%, transparent); border-bottom: 1px solid var(--line-hairline); color: var(--ink-primary); }
+:root[data-theme="dark"] .topbar { background: var(--bg-surface); color: var(--ink-primary); border-bottom-color: var(--line-hairline); }
+:root[data-theme="dark"] .topbar .brand, :root[data-theme="dark"] .topbar .icon-btn { color: var(--ink-primary); }
 .topbar-inner, .brand, .topbar-right { min-width: 0; }
 .topbar-right { flex: 0 1 auto; }
 .lang-pill select { max-width: 7.5rem; min-height: 44px; }

@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#FAF7F0" />
   <title>KisanLog · Officer Portal</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <script src="/theme-init.js"></script>
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/claude-motion.css" />
   <link rel="stylesheet" href="/officer-dashboard.css" />
   <link rel="stylesheet" href="/minimal.css" />
 </head>
 <body class="in-officer">
-  <header class="topbar">
+  <header id="op-topbar" class="topbar" hidden>
     <div class="topbar-inner op-topbar">
       <a class="brand" href="/">
         <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -39,12 +40,6 @@
       <h2 id="ks-title" class="ks-title">KisanLog</h2>
       <p class="op-sub">Extension Officer Triage</p>
 
-      <nav class="ks-seg" aria-label="Sign in as">
-        <span class="ks-seg-ind" aria-hidden="true"></span>
-        <a class="ks-seg-btn" href="/">Farmer</a>
-        <span class="ks-seg-btn" aria-current="page">Officer</span>
-      </nav>
-
       <label class="ks-field" for="password">
         <span class="ks-label">Officer password</span>
         <span class="ks-pw">
@@ -61,6 +56,7 @@
         <span class="ks-state ks-s-dots" aria-hidden="true"><i></i><i></i><i></i></span>
         <svg class="ks-state ks-s-check" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" /></svg>
       </button>
+      <a class="ks-ghost op-back" href="/">Back to home</a>
     </form>
   </div>
 
@@ -73,13 +69,14 @@
           <button id="tab-queue" type="button" role="tab" class="ks-seg-btn" aria-selected="false" aria-controls="panel-queue">Queue</button>
         </div>
         <div class="op-actions">
+          <span id="demo-badge" class="op-badge" hidden>Demo reports</span>
+          <button id="seed-demo-btn" type="button" class="op-btn">Seed demo reports</button>
           <button id="enable-alerts" type="button" class="op-btn" aria-pressed="false">Turn on alerts</button>
           <button id="logout" type="button" class="op-btn">Log out</button>
         </div>
       </div>
 
       <div id="demo-bar" class="op-demo" hidden>
-        <button id="load-demo-btn" type="button" class="op-btn">Load demo reports</button>
         <button id="reset-demo-btn" type="button" class="op-btn">Reset demo</button>
         <button id="simulate-btn" type="button" class="op-btn op-btn-primary">Simulate live farmer log</button>
       </div>
