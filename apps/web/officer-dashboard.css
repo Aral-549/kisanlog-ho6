@@ -335,6 +335,9 @@
 .op-icon-btn { display: inline-grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg-surface); color: var(--ink-primary); cursor: pointer; }
 .op-link-44 { display: inline-flex; align-items: center; justify-content: center; }
 .op-sub { margin: -6px 0 0; text-align: center; color: var(--ink-secondary); font-size: 0.9375rem; }
+.op-back { justify-self: center; display: inline-flex; align-items: center; }
+.op-badge { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--accent-forest-soft); color: var(--accent-forest); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+:root[data-theme="dark"] .op-badge { color: #7FB89A; }
 .op-login { z-index: 60; }
 .op-login .ks-backdrop { background: var(--bg-page); opacity: 1; }       /* flat paper/charcoal, no drop shadow, no chips */
 .op-login.is-leaving { opacity: 0; transition: opacity 200ms ease; }

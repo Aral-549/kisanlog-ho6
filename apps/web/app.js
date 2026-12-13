@@ -1,4 +1,18 @@
-(() => {
+// Saved theme goes on <html> now, while this script is still in <head>, so a dark page never paints white.
+(function applySavedThemeEarly() {
+  try {
+    if (localStorage.getItem("cm-theme") === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+      const m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute("content", "#141413");
+    }
+  } catch {
+    // Storage blocked: stay light
+  }
+})();
+
+// The rest needs the page body, so it boots once the DOM is parsed.
+const bootKisanLog = () => {
   "use strict";
 
   const FIELD_ORDER = [
@@ -3067,5 +3081,7 @@
   }
   applyView();
   void startNewReport();
-})();
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootKisanLog);
+else bootKisanLog();
 
