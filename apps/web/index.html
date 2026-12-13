@@ -10,6 +10,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/claude-motion.css" />
+    <link rel="stylesheet" href="/officer-dashboard.css" />
   </head>
   <body>
     <header class="topbar">
@@ -350,8 +351,12 @@
           </div>
           <button id="reset-demo-btn" type="button" class="btn btn-secondary btn-small">Reset demo</button>
         </header>
+        <div id="od-mount" data-officer-dashboard></div>
         <section id="cluster-list" class="cluster-list" aria-label="Block outbreak clusters" hidden></section>
-        <div id="officer-list" class="officer-list"></div>
+        <details class="od-raw-queue" open>
+          <summary>Full report queue (flagged first)</summary>
+          <div id="officer-list" class="officer-list"></div>
+        </details>
         <p id="metrics-chip" class="muted metrics">LLM calls: 0</p>
       </div>
     </main>

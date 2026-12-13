@@ -2114,3 +2114,18 @@ body.in-call .topbar {
   text-decoration: none;
   font-weight: 700;
 }
+
+/* Officer view is wider so the constellation and feed sit side by side. */
+.view-officer .column { max-width: 1040px; }
+
+:root[data-theme="dark"] .cluster-card { background: rgba(185, 28, 28, 0.16); }
+:root[data-theme="dark"] .cluster-note { color: #FCA5A5; }
+
+/* Officer dashboard package: "Not rated" severity is neutral, never a guessed level. */
+.od-edge.sev-Unrated { stroke: var(--ink-tertiary); }
+.od-node.sev-Unrated .od-dot-c { fill: var(--ink-tertiary); }
+.sev-c-Unrated { color: var(--ink-tertiary); }
+.sev-b-Unrated { background: var(--ink-tertiary); }
+
+.od-raw-queue { margin-top: 16px; border-top: 1px solid var(--line-hairline, #E4DEC9); padding-top: 12px; }
+.od-raw-queue > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-tertiary, #6B736D); padding: 6px 0; }

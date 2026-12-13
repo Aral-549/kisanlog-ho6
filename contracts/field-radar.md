@@ -54,6 +54,20 @@ gives pesticide, dose or treatment advice; every farmer-facing string still pass
 - Any advice in receipts or cluster cards; clusters do not change a report's own `escalation`.
 - Sending SMS or WhatsApp: the app only copies or shares text.
 
+## Amendment 1 (2026-12-13): officer dashboard package (`newfeatures/OFFICER_ONE_SHOT_PROMPT.txt`)
+Adds `apps/web/officer-dashboard.css` (unchanged) and `apps/web/officer-dashboard.js` (edited), mounted at `#od-mount` above the cluster cards; the old queue sits in `details.od-raw-queue`.
+
+| # | Input | Expected output |
+|---|---|---|
+| D1 | Officer view, no reports | Empty graph and feed; no seed or simulated logs; no "Simulate live farmer log" button |
+| D2 | `/api/reports` + `/api/clusters` | One dot per report; outbreak hubs, badge and KPI count come from server clusters only |
+| D3 | Report not flagged | Severity "Not rated" (never Medium/Low) |
+| D4 | Report history with `old` | Inspector shows the latest correction `old -> new` |
+| D5 | Inspector | No waveform (no audio is stored); transcript line says it is not stored |
+| D6 | Trend | Real report counts per day, last 7 days |
+
+Deviation: the frozen golden test allows one `<script>` tag, so app.js loads `/officer-dashboard.js` itself.
+
 ## Status
 - [x] Drafted
 - [ ] Reviewed by a human

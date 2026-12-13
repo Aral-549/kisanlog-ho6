@@ -862,6 +862,7 @@
     if (elViewOfficer.hidden) return;
 
     renderClusters(clusters);
+    if (window.OfficerDashboard) window.OfficerDashboard.setLogs(reports, { clusters });
     const inCluster = new Set(clusters.flatMap((c) => c.reportIds || []));
     elOfficerList.innerHTML = "";
     if (reports.length === 0) {
@@ -2490,6 +2491,15 @@
     });
   };
   document.head.appendChild(cmScript);
+
+  // Officer dashboard (same one-<script>-tag rule). Once loaded, feed it the current queue.
+  const odScript = document.createElement("script");
+  odScript.src = "/officer-dashboard.js";
+  odScript.async = false;
+  odScript.onload = () => {
+    if (!elViewOfficer.hidden) void refreshOfficerLog();
+  };
+  document.head.appendChild(odScript);
 
   // Field radar wiring: synthetic block, bad-signal demo toggle, offline sync.
   try {
