@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /officer
+Disallow: /api/
+Disallow: /ws/
+
+Sitemap: https://kisanlog-ho6.vercel.app/sitemap.xml

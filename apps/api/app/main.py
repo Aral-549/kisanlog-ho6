@@ -385,6 +385,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/audio-worklet.js": ("audio-worklet.js", "application/javascript; charset=utf-8"),
         "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
         "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+        "/robots.txt": ("robots.txt", "text/plain; charset=utf-8"),
+        "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8"),
         "/styles.css": ("styles.css", "text/css; charset=utf-8"),
         "/claude-motion.css": ("claude-motion.css", "text/css; charset=utf-8"),
         "/minimal.css": ("minimal.css", "text/css; charset=utf-8"),
