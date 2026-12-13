@@ -95,7 +95,7 @@ class DialogManager:
         self.store = store
         self.llm = llm
         self.sessions: dict[str, ActiveSession] = {}
-        self._farmer_seq = 0
+        self._farmer_seq = store.max_farmer_seq()
 
     def _next_farmer_ref(self) -> str:
         self._farmer_seq += 1
@@ -288,7 +288,7 @@ class DialogManager:
     def build_receipt(self, sess: ActiveSession) -> CaseReceipt:
         """Guarded case receipt for a logged report; its reply id plays through /api/tts."""
         digits = re.sub(r"\D", "", sess.report.farmerRef) or "000"
-        case_no = f"KL-{digits[-3:].zfill(3)}"
+        case_no = f"KL-{digits.lstrip('0').zfill(3)}"
         escalated = bool(sess.report.escalation.escalate)
         reply = self._build_reply(sess, get_case_receipt(sess.report, case_no, escalated, sess.lang))
         logger.info(

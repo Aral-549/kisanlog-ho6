@@ -31,7 +31,8 @@ _SYMPTOM_CUES: dict[str, tuple[str, ...]] = {
     ),
     "holes": ("ched", "chhed", "hole", "छेद"),
     "spots": ("dhabb", "spot", "धब्ब"),
-    "burn": ("jhulas", "jhuls", "burn", "scorch", "brown", "bhur", "झुलस", "भूर"),
+    # Colour words (brown / bhura) are left out: "bhure dhabbe" is spots, not burn.
+    "burn": ("jhulas", "jhuls", "burn", "scorch", "झुलस"),
     "rot": ("sad gay", "sad rah", "sadan", "rot", "सड़", "सड"),
 }
 

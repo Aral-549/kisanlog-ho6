@@ -217,6 +217,8 @@
   let simulateBadSignal = false;
   let queueSyncing = false;
   let receiptShownFor = null;
+  let offlineKey = null;
+  const offlineSessions = new Map();
   const BLOCK_KEY = "kisanlog-block";
   const SYMPTOM_KEY_LABELS = {
     yellowing: "Yellowing leaves",
@@ -1575,6 +1577,10 @@
   }
 
   async function enqueueTurn(item, row) {
+    if (!item.sessionId) {
+      item.offlineKey = item.offlineKey || currentOfflineKey();
+      item.block = item.block || elBlockSelect.value;
+    }
     if (row) queuedRows.set(item.id, row);
     await queuePut(item);
     setStatus(t("savedOnPhone"));
@@ -1585,22 +1591,35 @@
 
   const mustQueue = () => signalDown() || queueSyncing || queuedCount > 0;
 
-  async function ensureSessionForSync() {
-    if (sessionId) return true;
+  // Each report started without signal gets its own key, so two offline farmers never share a session.
+  function currentOfflineKey() {
+    if (sessionId) return null;
+    if (!offlineKey) offlineKey = crypto.randomUUID();
+    return offlineKey;
+  }
+
+  async function sessionForOfflineKey(item) {
+    const key = item.offlineKey || "legacy";
+    if (offlineSessions.has(key)) return offlineSessions.get(key);
     try {
       const resp = await fetch("/api/session/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lang: speechLang(), block: elBlockSelect.value }),
+        body: JSON.stringify({ lang: item.lang || speechLang(), block: item.block || elBlockSelect.value }),
       });
-      if (!resp.ok) return false;
+      if (!resp.ok) return null;
       const session = await resp.json();
-      if (!session || !session.sessionId || !session.report) return false;
-      renderSession(session, { suppressInitialGreeting: true });
-      connectSttSocket(true);
-      return true;
+      if (!session || !session.sessionId || !session.report) return null;
+      offlineSessions.set(key, session.sessionId);
+      if (!sessionId && item.offlineKey && item.offlineKey === offlineKey) {
+        // The report on screen: adopt its new server session.
+        offlineKey = null;
+        renderSession(session, { suppressInitialGreeting: true });
+        connectSttSocket(true);
+      }
+      return session.sessionId;
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -1667,11 +1686,12 @@
         if (items.length === 0) break;
         const item = items[0];
         if (!item.sessionId) {
-          if (!(await ensureSessionForSync())) {
+          const sid = await sessionForOfflineKey(item);
+          if (!sid) {
             stopped = true;
             break;
           }
-          item.sessionId = sessionId;
+          item.sessionId = sid;
         }
         const res = await sendQueuedItem(item);
         if (res.result === "retry") {
@@ -1730,8 +1750,10 @@
       if (!sessionId && queuedCount === 0) {
         await startNewReport();
       } else {
-        connectSttSocket(true);
+        // With no session yet, a socket would make a stray server session; sync adopts one first.
+        if (sessionId) connectSttSocket(true);
         await syncQueue();
+        if (!sessionId && queuedCount === 0) await startNewReport();
       }
       await refreshOfflinePill();
     })();
@@ -1910,6 +1932,7 @@
     if (signalDown()) {
       // Start an offline report: the server session is made when signal returns.
       sessionId = null;
+      offlineKey = crypto.randomUUID();
       sessionState = "IDLE";
       lastReply = null;
       prevFieldValues = {};
@@ -1942,10 +1965,14 @@
     if (reqEpoch !== sessionEpoch) return;
     if (!session || !session.report || !session.sessionId) {
       // Offline, server error, or a captive portal answering with HTML.
+      // Later turns queue under a fresh offline key, not the previous farmer's session.
+      sessionId = null;
+      offlineKey = crypto.randomUUID();
       setStatus(t("offline"));
       return;
     }
     {
+      offlineKey = null;
       lastReply = null;
       prevFieldValues = {};
       wasEscalated = false;
