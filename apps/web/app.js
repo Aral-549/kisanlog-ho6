@@ -740,10 +740,58 @@
     renderEscalation(session.report.escalation);
     renderFields(session);
     updateSaveButton();
-    if (sessionState === "LOGGED") setStatus(t("logged"));
+    if (sessionState === "LOGGED") {
+      setStatus(t("logged"));
+      showSavedReport(session);
+    }
 
     scrollChatToBottom();
     void refreshOfficerLog();
+  }
+
+  // ---------- My saved reports (kept in this browser) ----------
+  const userKey = () => `kisanlog-reports:${localStorage.getItem("kisanlog-user") || ""}`;
+  function savedReports() {
+    try { return JSON.parse(localStorage.getItem(userKey())) || []; } catch { return []; }
+  }
+  function reportTable(item) {
+    const dl = document.createElement("dl");
+    for (const [label, value] of item.rows) {
+      const wrap = document.createElement("div");
+      const dt = document.createElement("dt"); dt.textContent = label;
+      const dd = document.createElement("dd"); dd.textContent = value;
+      wrap.append(dt, dd); dl.append(wrap);
+    }
+    return dl;
+  }
+  function renderMyReports() {
+    const list = savedReports();
+    $("my-count").textContent = list.length;
+    $("my-list").replaceChildren(...list.map((item) => {
+      const d = document.createElement("details");
+      const s = document.createElement("summary"); s.textContent = item.title;
+      d.append(s, reportTable(item));
+      return d;
+    }));
+  }
+  function showSavedReport(session) {
+    const rows = FIELD_ORDER.map(([key, label]) => {
+      const fv = session.report[key] || { missing: true };
+      return [typeof label === "string" ? label : label.en || key, fv.missing ? "Not provided" : fv.display || String(fv.value ?? "")];
+    });
+    const item = { id: session.sessionId, title: `${new Date().toLocaleString()} · ${rows[0][1]}`, rows };
+    const list = savedReports();
+    if (list.some((r) => r.id === item.id)) return;
+    try { localStorage.setItem(userKey(), JSON.stringify([item, ...list].slice(0, 20))); } catch { /* storage blocked */ }
+    renderMyReports();
+    const card = document.createElement("section");
+    card.className = "saved-card";
+    const title = document.createElement("h3"); title.textContent = "Report saved";
+    const again = document.createElement("button");
+    again.type = "button"; again.className = "btn btn-primary"; again.textContent = "Start another report";
+    again.addEventListener("click", () => void startNewReport());
+    card.append(title, reportTable(item), again);
+    elChatMessages.appendChild(card);
   }
 
   // ---------- Officer queue ----------
@@ -888,7 +936,7 @@
         wsReady = false;
         if (!isRecording) setStatus(t("ready"));
       } else if (msg.type === "partial") {
-        if (!isRecording) showDraftFarmerBubble(msg.text);
+        if (msg.text) showDraftFarmerBubble(msg.text);
       } else if (msg.type === "turn_final") {
         if (pendingVoiceTurn && pendingVoiceTurn.socket === socket) pendingVoiceTurn.gotFinal = true;
         appendFarmerMessage(msg.text || t("noSpeech"), msg.sttPath || "stream", lastTurnDurationMs);
@@ -1801,6 +1849,7 @@
     unlockMobileAudio();
     goTo("chat");
     elPttBtn.focus({ preventScroll: true });
+    if (lastReply && sessionState !== "LOGGED" && !isRecording) void playReplyTts(lastReply, sessionId);
   });
 
   $("btn-hero-officer").addEventListener("click", () => goTo("officer"));
@@ -1858,6 +1907,34 @@
       stopPlayback();
     }
   });
+
+  const login = $("login");
+  const pageParts = () => [...document.body.children].filter((el) => el !== login && !el.contains(login));
+  function setLocked(locked) {
+    login.hidden = !locked;
+    pageParts().forEach((el) => { el.inert = locked; });
+    if (locked) $("login-name").focus();
+  }
+  $("login-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("login-name").value.trim();
+    if (!name) return;
+    localStorage.setItem("kisanlog-user", `${name}|${$("login-village").value.trim()}`);
+    setLocked(false);
+    renderMyReports();
+  });
+  $("btn-logout").addEventListener("click", () => {
+    localStorage.removeItem("kisanlog-user");
+    location.hash = "";
+    location.reload();
+  });
+  setLocked(!localStorage.getItem("kisanlog-user"));
+  renderMyReports();
+
+  if (!prefersReducedMotion() && "IntersectionObserver" in window) {
+    const seen = new IntersectionObserver((entries) => entries.forEach((en) => en.target.classList.toggle("in-view", en.isIntersecting)), { threshold: 0.12 });
+    document.querySelectorAll(".landing-section").forEach((el) => { el.classList.add("reveal"); seen.observe(el); });
+  }
 
   registerServiceWorker();
   applyCopy();

@@ -1866,3 +1866,23 @@ body.in-call .topbar {
 .demo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .example-fields div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-hairline); }
 .example-fields .corrected { background: var(--correct-bg); color: var(--correct-ink); }
+
+html { scroll-behavior: smooth; }
+.reveal { opacity: 0; transform: translateY(36px); transition: opacity .6s var(--ease-out), transform .6s var(--ease-out); }
+.reveal.in-view { opacity: 1; transform: none; }
+.login { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; overflow: auto;
+  background: radial-gradient(circle at 20% 15%, rgba(200,90,23,.35), transparent 45%), linear-gradient(150deg, var(--accent-forest), var(--accent-forest-hover)); }
+.login[hidden] { display: none; }
+.login-card { width: min(400px, 100%); display: grid; gap: 14px; text-align: center; padding: 32px 24px; border-radius: 24px; background: var(--bg-page); color: var(--ink-primary); box-shadow: 0 24px 60px rgba(0,0,0,.3); animation: rise .7s var(--ease-out) both; }
+.login-card img { margin: 0 auto; }
+.login-card h2 { margin: 0; font-family: var(--font-display); color: var(--accent-forest); }
+.login-card label { display: grid; gap: 4px; text-align: left; font-weight: 600; }
+.login-card input { font: inherit; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.login-card small { color: var(--ink-tertiary); }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+.my-reports { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+.my-reports details { flex: 1; min-width: 0; }
+.my-reports summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.saved-card { background: var(--accent-forest-soft); border: 1px solid var(--accent-forest); border-radius: 16px; padding: 16px; margin: 12px 0; }
+.saved-card dl div, .my-reports dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line-hairline); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .login-card { animation: none; } }
